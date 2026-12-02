@@ -1,6 +1,7 @@
 import { clamp, lerp, TAU, hash2, dist, rand } from './util.js';
 import { drawGun, RARITIES } from './weapons.js';
 import { TEAM_COLORS } from './game.js';
+import { BIOMES } from './world.js';
 
 export class Renderer {
   constructor(canvas, mini) {
@@ -66,6 +67,31 @@ export class Renderer {
       mini(world.coastGrass);
       x.fillStyle = '#6fb84c';
       x.fill();
+      if (world.biomeIdAt) {
+        // Paint each map pixel with its biome color, then keep only the land.
+        const layer = document.createElement('canvas');
+        layer.width = M; layer.height = M;
+        const lx = layer.getContext('2d');
+        const img = lx.createImageData(M, M);
+        const rgb = {};
+        for (const b of Object.values(BIOMES)) {
+          const hex = b.mini.slice(1);
+          rgb[b.id] = [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+        }
+        for (let py = 0; py < M; py++) {
+          for (let px = 0; px < M; px++) {
+            const c = rgb[world.biomeIdAt((px + 0.5) / k, (py + 0.5) / k)];
+            const o = (py * M + px) * 4;
+            img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+          }
+        }
+        lx.putImageData(img, 0, 0);
+        x.save();
+        mini(world.coastGrass);
+        x.clip();
+        x.drawImage(layer, 0, 0);
+        x.restore();
+      }
       x.save();
       mini(world.coastGrass);
       x.clip();
@@ -77,7 +103,7 @@ export class Renderer {
       x.fill();
     }
     for (const l of world.lakes) {
-      x.fillStyle = '#3fb9d8';
+      x.fillStyle = l.kind === 'ice' ? '#bfe3f2' : l.kind === 'bog' ? '#4f6b4a' : '#3fb9d8';
       x.beginPath();
       x.arc(l.x * k, l.y * k, l.r * k, 0, TAU);
       x.fill();
@@ -87,7 +113,7 @@ export class Renderer {
       x.fillRect(r.x * k, r.y * k, Math.max(2, r.w * k), Math.max(2, r.h * k));
     }
     for (const t of world.trees) {
-      x.fillStyle = 'rgba(38,96,42,0.5)';
+      x.fillStyle = t.kind === 'snowpine' ? 'rgba(60,96,80,0.45)' : t.kind === 'autumn' ? 'rgba(170,70,30,0.55)' : t.kind === 'cactus' ? 'rgba(70,120,60,0.55)' : 'rgba(38,96,42,0.5)';
       x.fillRect(t.x * k - 1, t.y * k - 1, 2, 2);
     }
     for (const b of world.buildings) {
@@ -130,7 +156,7 @@ export class Renderer {
     const g = c.getContext('2d');
     g.translate(-cx * CH, -cy * CH);
     this.paintTerrain(g, world, { x: cx * CH, y: cy * CH, w: CH, h: CH });
-    if (this.chunks.size > 34) {
+    if (this.chunks.size > 72) {
       const first = this.chunks.keys().next().value;
       this.chunks.delete(first);
     }
@@ -138,8 +164,105 @@ export class Renderer {
     return c;
   }
 
+  // Small ground details that sell each biome.
+  paintDecal(ctx, biome, tx, ty, n, m) {
+    if (biome === 'meadow') {
+      if (n > 0.94) {
+        ctx.fillStyle = 'rgba(46,140,60,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 22, ty + 36, 20, 11, n * 6, 0, TAU);
+        ctx.fill();
+      } else if (n < 0.05) {
+        const cols = ['#fff6d0', '#ffd23f', '#ff8fb1', '#c9a7ff'];
+        for (let i = 0; i < 5; i++) {
+          ctx.fillStyle = cols[(i + ((m * 10) | 0)) % 4];
+          ctx.beginPath();
+          ctx.arc(tx + 10 + ((m * 97 * (i + 1)) % 44), ty + 10 + ((m * 53 * (i + 2)) % 44), 3, 0, TAU);
+          ctx.fill();
+        }
+      }
+    } else if (biome === 'forest') {
+      if (n > 0.8) {
+        ctx.fillStyle = 'rgba(40,90,40,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 32, ty + 32, 28, 16, m * 6, 0, TAU);
+        ctx.fill();
+      } else if (n < 0.08) {
+        ctx.fillStyle = 'rgba(120,80,40,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 30, ty + 30, 14, 9, m * 6, 0, TAU);
+        ctx.fill();
+      }
+    } else if (biome === 'snow') {
+      if (n > 0.86) {
+        ctx.fillStyle = 'rgba(160,190,215,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 34, ty + 38, 30, 12, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 30, ty + 33, 28, 11, 0, 0, TAU);
+        ctx.fill();
+      } else if (n < 0.06) {
+        ctx.strokeStyle = 'rgba(150,180,205,0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tx + 12, ty + 20);
+        ctx.lineTo(tx + 30, ty + 30);
+        ctx.lineTo(tx + 50, ty + 26);
+        ctx.stroke();
+      }
+    } else if (biome === 'desert') {
+      if (n > 0.7) {
+        ctx.strokeStyle = 'rgba(190,150,90,0.35)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(tx + 32, ty + 70, 44, -2.2, -0.9);
+        ctx.stroke();
+      } else if (n < 0.05) {
+        ctx.fillStyle = 'rgba(150,110,70,0.45)';
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(tx + 14 + i * 15, ty + 22 + ((m * 40 * (i + 1)) % 22), 3, 0, TAU);
+          ctx.fill();
+        }
+      }
+    } else if (biome === 'swamp') {
+      if (n > 0.88) {
+        ctx.fillStyle = 'rgba(60,85,60,0.75)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 32, ty + 32, 26, 15, m * 3, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(140,190,90,0.7)';
+        ctx.beginPath();
+        ctx.arc(tx + 24, ty + 30, 5, 0, TAU);
+        ctx.arc(tx + 40, ty + 36, 4, 0, TAU);
+        ctx.fill();
+      } else if (n < 0.1) {
+        ctx.strokeStyle = 'rgba(70,95,40,0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 4; i++) {
+          ctx.moveTo(tx + 20 + i * 6, ty + 44);
+          ctx.lineTo(tx + 18 + i * 7, ty + 26 - (i % 2) * 6);
+        }
+        ctx.stroke();
+      }
+    } else if (biome === 'autumn') {
+      if (n > 0.8 || n < 0.08) {
+        const cols = ['#d9662b', '#e8a33a', '#b8412c', '#f0c14a'];
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = cols[(i + ((m * 10) | 0)) % 4];
+          ctx.beginPath();
+          ctx.ellipse(tx + 8 + ((m * 89 * (i + 1)) % 48), ty + 8 + ((m * 61 * (i + 3)) % 48), 4, 2.5, i, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
   paintTerrain(ctx, world, view) {
-    const tile = 64;
+    const tile = 48;
     const x0 = Math.floor(view.x / tile) * tile;
     const y0 = Math.floor(view.y / tile) * tile;
     const x1 = view.x + view.w;
@@ -154,6 +277,21 @@ export class Renderer {
       this.polyPath(ctx, world.coast);
       ctx.fillStyle = '#e7d7a8';
       ctx.fill();
+      if (world.biomeAt) {
+        // Beaches pick up the biome tint: grey shingle up north, pale dunes down south.
+        ctx.save();
+        this.polyPath(ctx, world.coast);
+        ctx.clip();
+        const st = 64;
+        for (let ty = Math.floor(view.y / st) * st; ty <= y1; ty += st) {
+          for (let tx = Math.floor(view.x / st) * st; tx <= x1; tx += st) {
+            if (world.isLand(tx + st / 2, ty + st / 2, 600)) continue;
+            ctx.fillStyle = world.biomeAt(tx + st / 2, ty + st / 2).sand;
+            ctx.fillRect(tx, ty, st + 1, st + 1);
+          }
+        }
+        ctx.restore();
+      }
       this.polyPath(ctx, world.coast);
       ctx.strokeStyle = 'rgba(255,255,255,0.42)';
       ctx.lineWidth = 7;
@@ -170,20 +308,21 @@ export class Renderer {
     }
     for (let ty = y0; ty <= y1; ty += tile) {
       for (let tx = x0; tx <= x1; tx += tile) {
-        const n = hash2(tx / tile, ty / tile, 7);
+        const n = hash2(tx / tile, ty / tile);
         const shade = n * 0.5 + 0.5;
-        ctx.fillStyle = shade > 0.55 ? '#7ec95c' : shade > 0.45 ? '#79c455' : '#73bd50';
+        const bio = world.biomeAt ? world.biomeAt(tx + tile / 2, ty + tile / 2) : BIOMES.meadow;
+        const gp = bio.ground;
+        ctx.fillStyle = shade > 0.56 ? gp[0] : shade > 0.53 ? gp[1] : gp[2];
         ctx.fillRect(tx, ty, tile + 1, tile + 1);
-        if (n > 0.94) {
-          ctx.fillStyle = 'rgba(46,140,60,0.28)';
-          ctx.beginPath();
-          ctx.ellipse(tx + 22, ty + 36, 20, 11, n * 6, 0, TAU);
-          ctx.fill();
-        } else if (n < 0.06) {
-          ctx.fillStyle = 'rgba(255,255,220,0.12)';
-          ctx.beginPath();
-          ctx.ellipse(tx + 30, ty + 28, 26, 14, 0, 0, TAU);
-          ctx.fill();
+      }
+    }
+    if (world.biomeAt) {
+      const dt = 64;
+      for (let ty = Math.floor(view.y / dt) * dt - dt; ty <= y1; ty += dt) {
+        for (let tx = Math.floor(view.x / dt) * dt - dt; tx <= x1; tx += dt) {
+          const n = hash2(tx / dt, ty / dt);
+          if (n > 0.12 && n < 0.7) continue;
+          this.paintDecal(ctx, world.biomeIdAt(tx + dt / 2, ty + dt / 2), tx, ty, n, hash2(tx / dt + 31, ty / dt - 17));
         }
       }
     }
@@ -202,14 +341,39 @@ export class Renderer {
 
     for (const l of world.lakes) {
       if (l.x + l.r < view.x || l.x - l.r > x1 || l.y + l.r < view.y || l.y - l.r > y1) continue;
-      ctx.fillStyle = '#e8d7a8';
+      const kind = l.kind || 'water';
+      ctx.fillStyle = kind === 'ice' ? '#d7e6ee' : kind === 'bog' ? '#7d7a52' : kind === 'oasis' ? '#f3e1b0' : '#e8d7a8';
       ctx.beginPath();
       ctx.arc(l.x, l.y, l.r + 18, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#4cc2dc';
+      ctx.fillStyle = kind === 'ice' ? '#b9def0' : kind === 'bog' ? '#4f6b4a' : kind === 'oasis' ? '#3fc4d8' : '#4cc2dc';
       ctx.beginPath();
       ctx.arc(l.x, l.y, l.r, 0, TAU);
       ctx.fill();
+      if (kind === 'ice') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * TAU + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(l.x + Math.cos(a) * l.r * 0.15, l.y + Math.sin(a) * l.r * 0.15);
+          ctx.lineTo(l.x + Math.cos(a + 0.2) * l.r * 0.55, l.y + Math.sin(a + 0.2) * l.r * 0.55);
+          ctx.lineTo(l.x + Math.cos(a - 0.1) * l.r * 0.9, l.y + Math.sin(a - 0.1) * l.r * 0.9);
+          ctx.stroke();
+        }
+        continue;
+      }
+      if (kind === 'bog') {
+        ctx.fillStyle = 'rgba(130,180,80,0.8)';
+        for (let i = 0; i < 14; i++) {
+          const a = i * 2.39996, rr = l.r * Math.sqrt((i + 0.5) / 14) * 0.85;
+          ctx.beginPath();
+          ctx.arc(l.x + Math.cos(a) * rr, l.y + Math.sin(a) * rr, 9 + (i % 3) * 3, 0.4, TAU - 0.2);
+          ctx.lineTo(l.x + Math.cos(a) * rr, l.y + Math.sin(a) * rr);
+          ctx.fill();
+        }
+        continue;
+      }
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.beginPath();
       ctx.arc(l.x - l.r * 0.2, l.y - l.r * 0.24, l.r * 0.6, 0, TAU);
@@ -264,22 +428,24 @@ export class Renderer {
 
     for (const b of world.bushes) {
       if (b.x + b.r < view.x || b.x - b.r > x1 || b.y + b.r < view.y || b.y - b.r > y1) continue;
-      ctx.fillStyle = '#4fa83c';
+      const bc = (BIOMES[b.biome] || BIOMES.meadow).bush;
+      ctx.fillStyle = bc[0];
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#67c451';
+      ctx.fillStyle = bc[1];
       ctx.beginPath();
       ctx.arc(b.x - b.r * 0.25, b.y - b.r * 0.3, b.r * 0.6, 0, TAU);
       ctx.fill();
     }
     for (const r of world.rocks) {
       if (r.x + r.r < view.x || r.x - r.r > x1 || r.y + r.r < view.y || r.y - r.r > y1) continue;
-      ctx.fillStyle = '#9aa3a8';
+      const rc = (BIOMES[r.biome] || BIOMES.meadow).rock;
+      ctx.fillStyle = rc[0];
       ctx.beginPath();
       ctx.ellipse(r.x, r.y, r.r, r.r * 0.82, 0, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#c2c9cd';
+      ctx.fillStyle = rc[1];
       ctx.beginPath();
       ctx.ellipse(r.x - r.r * 0.2, r.y - r.r * 0.25, r.r * 0.55, r.r * 0.4, 0, 0, TAU);
       ctx.fill();
@@ -516,6 +682,13 @@ export class Renderer {
         ctx.moveTo(b.x - 4, b.y + b.h / 2);
         ctx.lineTo(b.x + b.w + 4, b.y + b.h / 2);
         ctx.stroke();
+        if (b.biome === 'snow') {
+          ctx.fillStyle = 'rgba(250,253,255,0.88)';
+          this.roundRect(ctx, b.x - 2, b.y - 2, b.w + 4, (b.h + 4) * 0.46, 6);
+          ctx.fill();
+          this.roundRect(ctx, b.x + b.w * 0.1, b.y + b.h * 0.56, b.w * 0.8, b.h * 0.3, 6);
+          ctx.fill();
+        }
         // Chimney.
         ctx.fillStyle = '#8d5a3c';
         ctx.fillRect(b.x + b.w * 0.68, b.y + b.h * 0.2, 14, 14);
@@ -549,10 +722,11 @@ export class Renderer {
       // Shadow stays on the ground while the body tilts.
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
       ctx.beginPath();
-      ctx.ellipse(4, 8, w * 0.58, h * 0.52, car.angle, 0, TAU);
+      ctx.ellipse(4, 8, w * 0.58, h * 0.52, car.angle + Math.PI / 2, 0, TAU);
       ctx.fill();
 
-      ctx.rotate(car.angle);
+      // The body art has its nose at local -y, while car.angle points along +x.
+      ctx.rotate(car.angle + Math.PI / 2);
       const body = car.dead ? '#3b3630' : car.color;
       const dark = car.dead ? '#241f1c' : 'rgba(0,0,0,0.35)';
 
@@ -734,25 +908,143 @@ export class Renderer {
   }
 
   drawTree(ctx, t) {
+    const kind = t.kind || 'oak';
     ctx.save();
     ctx.translate(t.x, t.y);
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
     ctx.beginPath();
     ctx.ellipse(5, 12, t.r * 0.9, t.r * 0.45, 0, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#7a5230';
-    ctx.fillRect(-4, -2, 8, 18);
-    const g = ctx.createRadialGradient(-t.r * 0.3, -t.r * 0.4, t.r * 0.2, 0, 0, t.r * 1.15);
-    g.addColorStop(0, '#5fbb45');
-    g.addColorStop(1, '#2f7a2c');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, -6, t.r, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    ctx.beginPath();
-    ctx.arc(-t.r * 0.3, -t.r * 0.45, t.r * 0.5, 0, TAU);
-    ctx.fill();
+    if (kind === 'pine' || kind === 'snowpine') {
+      ctx.fillStyle = '#6b4a2b';
+      ctx.fillRect(-3, 4, 6, 12);
+      const tiers = [[1.15, '#2f6b35'], [0.85, '#3c8040'], [0.55, '#4d9a4c']];
+      for (let i = 0; i < tiers.length; i++) {
+        const [k, col] = tiers[i];
+        const R = t.r * k, yy = -4 - i * t.r * 0.32;
+        ctx.fillStyle = kind === 'snowpine' && i === 2 ? '#f4f9fc' : col;
+        ctx.beginPath();
+        for (let j = 0; j < 16; j++) {
+          const a = (j / 16) * TAU + t.tone;
+          const rr = j % 2 ? R * 0.68 : R;
+          ctx.lineTo(Math.cos(a) * rr, yy + Math.sin(a) * rr * 0.92);
+        }
+        ctx.closePath();
+        ctx.fill();
+        if (kind === 'snowpine' && i < 2) {
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
+          for (let j = 0; j < 8; j++) {
+            const a = (j / 8) * TAU + t.tone;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * R * 0.78, yy + Math.sin(a) * R * 0.72 - 2, R * 0.13, 0, TAU);
+            ctx.fill();
+          }
+        }
+      }
+    } else if (kind === 'cactus') {
+      const R = t.r;
+      ctx.fillStyle = '#3f8a45';
+      this.roundRect(ctx, -R * 1.25, -R * 0.55, R * 0.7, R * 0.42, R * 0.2);
+      ctx.fill();
+      this.roundRect(ctx, R * 0.55, -R * 0.85, R * 0.7, R * 0.42, R * 0.2);
+      ctx.fill();
+      this.roundRect(ctx, -R * 1.25, -R * 1.2, R * 0.42, R * 0.9, R * 0.2);
+      ctx.fill();
+      this.roundRect(ctx, R * 0.85, -R * 1.5, R * 0.42, R * 0.9, R * 0.2);
+      ctx.fill();
+      ctx.fillStyle = '#4fa452';
+      this.roundRect(ctx, -R * 0.45, -R * 1.7, R * 0.9, R * 2.3, R * 0.45);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(30,80,40,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-R * 0.15, -R * 1.5); ctx.lineTo(-R * 0.15, R * 0.4);
+      ctx.moveTo(R * 0.15, -R * 1.5); ctx.lineTo(R * 0.15, R * 0.4);
+      ctx.stroke();
+      if (t.tone > 0.6) {
+        ctx.fillStyle = '#ff7aa8';
+        ctx.beginPath();
+        ctx.arc(0, -R * 1.65, R * 0.22, 0, TAU);
+        ctx.fill();
+      }
+    } else if (kind === 'deadtree') {
+      ctx.strokeStyle = '#6d5440';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, 12); ctx.lineTo(0, -t.r * 0.8);
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i - 2) * 0.55 + t.tone * 0.3;
+        const y0 = -t.r * (0.1 + (i % 3) * 0.25);
+        ctx.moveTo(0, y0);
+        ctx.lineTo(Math.cos(a) * t.r * 1.05, y0 + Math.sin(a) * t.r * 0.8);
+      }
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    } else if (kind === 'palm') {
+      ctx.strokeStyle = '#9a6b3f';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.quadraticCurveTo(t.r * 0.3, 0, t.r * 0.15, -t.r * 0.6);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+      const cx = t.r * 0.15, cy = -t.r * 0.6;
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + t.tone * 2;
+        ctx.fillStyle = i % 2 ? '#3f9a4a' : '#57b55a';
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(a) * t.r * 0.62, cy + Math.sin(a) * t.r * 0.5, t.r * 0.62, t.r * 0.2, a, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#7a5230';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, TAU);
+      ctx.fill();
+    } else if (kind === 'willow') {
+      ctx.fillStyle = '#5d4630';
+      ctx.fillRect(-4, -2, 8, 18);
+      ctx.fillStyle = '#4f6a2f';
+      ctx.beginPath();
+      ctx.arc(0, -6, t.r * 1.1, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,180,90,0.7)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU + t.tone;
+        ctx.moveTo(Math.cos(a) * t.r * 0.3, -6 + Math.sin(a) * t.r * 0.3);
+        ctx.quadraticCurveTo(Math.cos(a) * t.r * 0.9, -6 + Math.sin(a) * t.r * 0.6, Math.cos(a) * t.r * 1.05, -6 + Math.sin(a) * t.r * 1.05 + 6);
+      }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(200,220,140,0.18)';
+      ctx.beginPath();
+      ctx.arc(-t.r * 0.3, -t.r * 0.45, t.r * 0.45, 0, TAU);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#7a5230';
+      ctx.fillRect(-4, -2, 8, 18);
+      let c0 = '#5fbb45', c1 = '#2f7a2c';
+      if (kind === 'autumn') {
+        const pal = [['#ffb347', '#d9662b'], ['#ff7a4a', '#b8412c'], ['#ffd65a', '#d9902b'], ['#e8743a', '#9a3a26']];
+        [c0, c1] = pal[Math.floor(t.tone * pal.length) % pal.length];
+      }
+      const g = ctx.createRadialGradient(-t.r * 0.3, -t.r * 0.4, t.r * 0.2, 0, 0, t.r * 1.15);
+      g.addColorStop(0, c0);
+      g.addColorStop(1, c1);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, -6, t.r, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath();
+      ctx.arc(-t.r * 0.3, -t.r * 0.45, t.r * 0.5, 0, TAU);
+      ctx.fill();
+    }
     ctx.restore();
   }
 

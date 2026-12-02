@@ -1,7 +1,49 @@
 import { mulberry32, pick, TAU } from './util.js';
 
-export const WORLD_SIZE = 13000;
+export const WORLD_SIZE = 22000;
 const DESIGN = 8000;
+// Towns, roads and lakes keep the footprint they had on the old 13,000 map,
+// so they stay dense while the island around them grows.
+const TK = 13000 / DESIGN;
+
+// Each biome sets the ground palette, which trees grow there and how thick
+// the cover is. Seeds are in design coordinates so town names line up.
+export const BIOMES = {
+  meadow: {
+    id: 'meadow', name: 'Meadows', ground: ['#7ec95c', '#79c455', '#73bd50'], sand: '#e7d7a8', mini: '#6fb84c',
+    trees: ['oak'], treeDensity: 1.1, bushDensity: 1, rockDensity: 0.8, bush: ['#4fa83c', '#67c451'], rock: ['#9aa3a8', '#c2c9cd'],
+  },
+  forest: {
+    id: 'forest', name: 'Deep Forest', ground: ['#5fa84a', '#5aa246', '#549c42'], sand: '#d9cfa0', mini: '#3f8a35',
+    trees: ['pine', 'pine', 'oak'], treeDensity: 3, bushDensity: 1.6, rockDensity: 0.9, bush: ['#3c8a30', '#529f43'], rock: ['#8d968f', '#b1b9b2'],
+  },
+  snow: {
+    id: 'snow', name: 'Frozen Peaks', ground: ['#eef4f7', '#e7eff4', '#dfe9ef'], sand: '#d5dee3', mini: '#e6eef3',
+    trees: ['snowpine'], treeDensity: 1.3, bushDensity: 0.25, rockDensity: 1.6, bush: ['#9fb7a8', '#c9d9cf'], rock: ['#8f9ca8', '#f4f8fb'],
+  },
+  desert: {
+    id: 'desert', name: 'Sunscorch Desert', ground: ['#ecd49a', '#e7cd91', '#e0c588'], sand: '#f0dca8', mini: '#e3c98b',
+    trees: ['cactus', 'cactus', 'deadtree'], treeDensity: 0.5, bushDensity: 0.45, rockDensity: 1.9, bush: ['#a8a05a', '#c4bb72'], rock: ['#c98a56', '#e2ab78'],
+  },
+  swamp: {
+    id: 'swamp', name: 'Murk Swamp', ground: ['#6f8f4a', '#688846', '#617f41'], sand: '#a8a07a', mini: '#5e7c43',
+    trees: ['willow', 'willow', 'deadtree'], treeDensity: 1.7, bushDensity: 2, rockDensity: 0.5, bush: ['#4d6b33', '#6a8a45'], rock: ['#76806a', '#98a38a'],
+  },
+  autumn: {
+    id: 'autumn', name: 'Amber Woods', ground: ['#b5c25c', '#adb954', '#a5b04e'], sand: '#e7d7a8', mini: '#b0b453',
+    trees: ['autumn'], treeDensity: 1.8, bushDensity: 1.2, rockDensity: 0.8, bush: ['#c9762f', '#e09a3f'], rock: ['#9a9a94', '#c4c2ba'],
+  },
+};
+
+const BIOME_SEEDS = [
+  ['snow', 4000, 850], ['snow', 2850, 1150], ['snow', 5150, 1000], ['snow', 6150, 1450], ['snow', 3200, 1950],
+  ['autumn', 1600, 1800], ['autumn', 950, 2700], ['autumn', 2250, 2400],
+  ['forest', 1150, 3700], ['forest', 2200, 3200], ['forest', 1000, 4700], ['forest', 1900, 4300],
+  ['swamp', 1800, 5500], ['swamp', 2750, 5450], ['swamp', 1500, 6400], ['swamp', 2650, 6650],
+  ['desert', 6000, 6150], ['desert', 5700, 5300], ['desert', 7000, 5250], ['desert', 4300, 6750], ['desert', 5000, 5850], ['desert', 6500, 6800],
+  ['meadow', 4000, 4000], ['meadow', 3100, 4050], ['meadow', 4950, 4150], ['meadow', 4000, 5100], ['meadow', 4850, 2800],
+  ['meadow', 5450, 2950], ['meadow', 6850, 4000], ['meadow', 7000, 2800], ['meadow', 4000, 3000],
+];
 
 const HOUSE_COLORS = ['#e9d8a6', '#f2c6a0', '#cfe3c0', '#efc9d2', '#cfe0f2', '#f4e3b2'];
 const ROOF_COLORS = ['#c9563f', '#3f7fc9', '#5d9e58', '#a05fb8', '#d99a3a', '#4a8f8b'];
@@ -24,7 +66,29 @@ export const TOWNS = [
   { name: 'South Quay', x: 4300, y: 6480, n: 9, spread: 520 },
   { name: 'Trailer Park', x: 1750, y: 5250, n: 8, spread: 480 },
   { name: 'Lakeview', x: 5680, y: 6300, n: 7, spread: 430 },
+  { name: 'Frostbite Peak', x: 2900, y: 1100, n: 9, spread: 480 },
+  { name: 'Igloo Inn', x: 5100, y: 1000, n: 7, spread: 420 },
+  { name: 'Glacier Gate', x: 3150, y: 2150, n: 8, spread: 440 },
+  { name: 'Maple Hollow', x: 950, y: 2750, n: 8, spread: 440 },
+  { name: 'Timberline', x: 1000, y: 4800, n: 7, spread: 420 },
+  { name: 'Windmill Farm', x: 3150, y: 4050, n: 7, spread: 430 },
+  { name: 'Daisy Fields', x: 4950, y: 4150, n: 7, spread: 430 },
+  { name: 'Rolling Hills', x: 4050, y: 5150, n: 8, spread: 450 },
+  { name: 'Lighthouse Point', x: 7000, y: 2750, n: 6, spread: 380 },
+  { name: 'Cactus Canyon', x: 6950, y: 5250, n: 8, spread: 440 },
+  { name: 'Mirage Mesa', x: 5000, y: 5850, n: 8, spread: 440 },
+  { name: 'Bayou Bend', x: 2900, y: 6150, n: 8, spread: 450 },
+  { name: 'Croaker Creek', x: 2350, y: 7000, n: 6, spread: 380 },
 ];
+
+// Wall and roof palettes that suit each biome.
+const BIOME_HOUSES = {
+  desert: { walls: ['#efd2a4', '#e8c18e', '#f3dcb6', '#e0b88a'], roofs: ['#c9693f', '#d98a4a', '#b8583a', '#d9a066'] },
+  snow: { walls: ['#d9c2a0', '#c9a27c', '#e4d3b8', '#b98e6a'], roofs: ['#7a4a3a', '#5a6c8a', '#6b4f7a', '#8a3f3f'] },
+  swamp: { walls: ['#a89a78', '#9c8f6c', '#b5a988', '#8f8466'], roofs: ['#5d6b3f', '#6b5338', '#4f5a3a', '#7a6a4a'] },
+  autumn: { walls: ['#f2d6b0', '#e9c9a0', '#f4e1c0', '#e6c2a8'], roofs: ['#b5482f', '#c9702f', '#8f3f2f', '#a65a3a'] },
+  forest: { walls: ['#c9a97c', '#b8936a', '#d4b68e', '#a8865e'], roofs: ['#4a7a45', '#6b4a32', '#3f6a5a', '#8a5a3a'] },
+};
 
 export class World {
   constructor(seed = (Math.random() * 1e9) | 0) {
@@ -41,11 +105,29 @@ export class World {
     this.chestSpots = [];
     this.pois = [];
     const K = this.size / DESIGN;
+    this.K = K;
+    this.setupBiomes();
     this.lakes = [
       { x: 6267, y: 1200, r: 690 },
       { x: 1133, y: 7000, r: 333 },
       { x: 2450, y: 6600, r: 210 },
-    ].map((l) => ({ x: l.x * K, y: l.y * K, r: l.r * K }));
+      // Frozen ponds up north, swamp pools, and desert oases.
+      { x: 3700, y: 1500, r: 260 },
+      { x: 4600, y: 700, r: 200 },
+      { x: 1350, y: 5900, r: 190 },
+      { x: 2250, y: 5750, r: 160 },
+      { x: 1850, y: 6800, r: 150 },
+      { x: 3200, y: 6500, r: 140 },
+      { x: 6400, y: 5700, r: 170 },
+      { x: 4550, y: 6300, r: 130 },
+      { x: 1700, y: 3700, r: 220 },
+      { x: 1500, y: 2300, r: 200 },
+    ].map((l) => {
+      const lake = { x: l.x * K, y: l.y * K, r: l.r * TK * 1.25 };
+      lake.biome = this.biomeAt(lake.x, lake.y).id;
+      lake.kind = lake.biome === 'snow' ? 'ice' : lake.biome === 'swamp' ? 'bog' : lake.biome === 'desert' ? 'oasis' : 'water';
+      return lake;
+    });
     this.lake = this.lakes[0];
     this.roads = [
       { x: 0, y: 3840, w: this.size, h: 320 },
@@ -61,7 +143,17 @@ export class World {
       { x: 5400, y: 2533, w: 200, h: 1333 },
       { x: 2000, y: 2200, w: 200, h: 1200 },
       { x: 4700, y: 4700, w: 1400, h: 200 },
-    ].map((r) => ({ x: r.x * K, y: r.y * K, w: r.w * K, h: r.h * K }));
+      { x: 2900, y: 1000, w: 2300, h: 200 },
+      { x: 3050, y: 2150, w: 200, h: 1800 },
+      { x: 800, y: 2600, w: 1400, h: 200 },
+      { x: 6650, y: 2600, w: 650, h: 200 },
+      { x: 6900, y: 4000, w: 200, h: 1300 },
+      { x: 2800, y: 6000, w: 200, h: 1100 },
+      { x: 4900, y: 4900, w: 200, h: 1000 },
+      { x: 850, y: 4750, w: 700, h: 200 },
+    ].map((r) => (r.w > r.h
+      ? { x: r.x * K, y: r.y * K + r.h * (K - TK) / 2, w: r.w * K, h: r.h * TK }
+      : { x: r.x * K + r.w * (K - TK) / 2, y: r.y * K, w: r.w * TK, h: r.h * K }));
     this.grid = { walls: new Map(), crates: new Map(), trees: new Map(), rocks: new Map() };
     this.cell = 200;
     this._stamp = 0;
@@ -135,6 +227,33 @@ export class World {
 
   rr(a, b) { return a + this.rng() * (b - a); }
 
+  setupBiomes() {
+    const r = mulberry32(this.seed ^ 0x9e3779b9);
+    this.biomePh = [r() * TAU, r() * TAU, r() * TAU, r() * TAU];
+    this.biomeSeeds = BIOME_SEEDS.map(([id, x, y]) => ({
+      id, x: x + (r() - 0.5) * 260, y: y + (r() - 0.5) * 260,
+    }));
+  }
+
+  // Nearest biome seed after a gentle domain warp, so borders wiggle
+  // instead of running in straight Voronoi lines.
+  biomeIdAt(x, y) {
+    const K = this.K;
+    const ph = this.biomePh;
+    let dx = x / K, dy = y / K;
+    const wx = dx + 330 * Math.sin(dy * 0.0017 + ph[0]) + 140 * Math.sin(dy * 0.0051 + dx * 0.002 + ph[1]);
+    const wy = dy + 330 * Math.sin(dx * 0.0015 + ph[2]) + 140 * Math.sin(dx * 0.0047 - dy * 0.0022 + ph[3]);
+    let best = 'meadow', bd = Infinity;
+    for (const sd of this.biomeSeeds) {
+      const ex = wx - sd.x, ey = wy - sd.y;
+      const d = ex * ex + ey * ey;
+      if (d < bd) { bd = d; best = sd.id; }
+    }
+    return best;
+  }
+
+  biomeAt(x, y) { return BIOMES[this.biomeIdAt(x, y)]; }
+
   addBuilding(cx, cy, w, h, opts = {}) {
     const t = 14;
     const door = 64;
@@ -144,7 +263,7 @@ export class World {
     const roofColor = opts.roofColor || pick(ROOF_COLORS);
     const b = {
       x: cx - w / 2, y: cy - h / 2, w, h, t, side, door, wallColor, floorColor, roofColor,
-      kind: opts.kind || 'house', label: opts.label || '',
+      kind: opts.kind || 'house', label: opts.label || '', biome: opts.biome || 'meadow',
     };
     this.buildings.push(b);
 
@@ -216,9 +335,11 @@ export class World {
   generate() {
     const K = this.size / DESIGN;
     for (const town of TOWNS) {
-      const spot = this.landClamp(town.x * K, town.y * K, 620);
-      const spread = town.spread * K;
-      this.pois.push({ name: town.name, x: spot.x, y: spot.y, r: spread + 150, spread });
+      const spot = this.landClamp(town.x * K, town.y * K, 900);
+      const spread = town.spread * TK;
+      const biome = this.biomeIdAt(spot.x, spot.y);
+      const pal = BIOME_HOUSES[biome];
+      this.pois.push({ name: town.name, x: spot.x, y: spot.y, r: spread + 150, spread, biome });
       let placed = 0;
       let attempts = 0;
       while (placed < town.n && attempts < 260) {
@@ -234,15 +355,17 @@ export class World {
         if (this.overlapsRoad(bx - w / 2 - 24, bz - h / 2 - 24, w + 48, h + 48)) continue;
         this.addHouse(bx, bz, w, h, {
           kind: big ? 'hall' : 'house',
-          wallColor: pick(HOUSE_COLORS),
+          wallColor: pick(pal ? pal.walls : HOUSE_COLORS),
+          roofColor: pick(pal ? pal.roofs : ROOF_COLORS),
           floorColor: '#c9a978',
+          biome,
         });
         placed++;
       }
     }
 
     // Lone farmhouses and roadside stops between towns.
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 80; i++) {
       let tries = 0;
       while (tries++ < 60) {
         const raw = this.landClamp(this.rr(200, this.size - 200), this.rr(200, this.size - 200), 340);
@@ -250,14 +373,18 @@ export class World {
         if (this.nearLake(bx, bz, 160)) continue;
         if (this.overlapsBuilding(bx - 170, bz - 150, 340, 300)) continue;
         if (this.overlapsRoad(bx - 130, bz - 120, 260, 240)) continue;
-        this.addHouse(bx, bz, this.rr(110, 170), this.rr(100, 140), { wallColor: pick(HOUSE_COLORS) });
+        const fb = this.biomeIdAt(bx, bz);
+        const fp = BIOME_HOUSES[fb];
+        this.addHouse(bx, bz, this.rr(110, 170), this.rr(100, 140), {
+          wallColor: pick(fp ? fp.walls : HOUSE_COLORS), roofColor: pick(fp ? fp.roofs : ROOF_COLORS), biome: fb,
+        });
         break;
       }
     }
 
     // Shipping containers around the depot and the harbor.
     for (const raw of [{ x: 6027, y: 6133, n: 32, s: 600 }, { x: 6867, y: 4027, n: 24, s: 450 }]) {
-      const hub = { x: raw.x * K, y: raw.y * K, n: raw.n, s: raw.s * K };
+      const hub = { x: raw.x * K, y: raw.y * K, n: raw.n, s: raw.s * TK };
       for (let i = 0; i < hub.n; i++) {
         const x = hub.x + this.rr(-hub.s, hub.s);
         const z = hub.y + this.rr(-hub.s, hub.s);
@@ -274,34 +401,53 @@ export class World {
       }
     }
 
-    for (let i = 0; i < 1500; i++) {
+    // Vegetation and rocks: every attempt rolls against the local biome's density.
+    const A = (this.size / 13000) ** 2;
+    for (let i = 0; i < 1500 * A * 4.5; i++) {
       const x = this.rr(110, this.size - 110);
       const y = this.rr(110, this.size - 110);
+      const bio = this.biomeAt(x, y);
+      if (this.rng() > bio.treeDensity / 3) continue;
       if (!this.isLand(x, y, 170)) continue;
       if (this.nearLake(x, y, 70)) continue;
       if (this.overlapsBuilding(x - 44, y - 44, 88, 88)) continue;
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
-      this.trees.push({ x, y, r: this.rr(20, 32), tone: this.rng() });
+      this.addTree(x, y, bio);
     }
-    for (let i = 0; i < 800; i++) {
+    for (let i = 0; i < 800 * A * 2.6; i++) {
       const x = this.rr(70, this.size - 70);
       const y = this.rr(70, this.size - 70);
+      const bio = this.biomeAt(x, y);
+      if (this.rng() > bio.bushDensity / 2) continue;
       if (!this.isLand(x, y, 120)) continue;
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
       if (this.nearLake(x, y, 40)) continue;
-      this.bushes.push({ x, y, r: this.rr(14, 26), tone: this.rng() });
+      this.bushes.push({ x, y, r: this.rr(14, 26), tone: this.rng(), biome: bio.id });
     }
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < 520 * A * 2.4; i++) {
       const x = this.rr(90, this.size - 90);
       const y = this.rr(90, this.size - 90);
+      const bio = this.biomeAt(x, y);
+      if (this.rng() > bio.rockDensity / 2) continue;
       if (!this.isLand(x, y, 80)) continue;
       if (this.overlapsBuilding(x - 34, y - 34, 68, 68)) continue;
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
       if (this.nearLake(x, y, 30)) continue;
-      this.rocks.push({ x, y, r: this.rr(14, 28), tone: this.rng() });
+      const big = bio.id === 'desert' || bio.id === 'snow' ? this.rng() < 0.2 : false;
+      this.rocks.push({ x, y, r: big ? this.rr(30, 44) : this.rr(14, 28), tone: this.rng(), biome: bio.id });
     }
 
-    for (let i = 0; i < 1400; i++) {
+    // Palms ring the desert oases.
+    for (const l of this.lakes) {
+      if (l.kind !== 'oasis') continue;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TAU + this.rr(-0.2, 0.2);
+        const rr = l.r + this.rr(60, 140);
+        this.trees.push({ x: l.x + Math.cos(a) * rr, y: l.y + Math.sin(a) * rr, r: this.rr(24, 32), tone: this.rng(), kind: 'palm', biome: 'desert' });
+      }
+    }
+
+    for (let i = 0; i < 1400 * A; i++) {
       const x = this.rr(220, this.size - 220);
       const y = this.rr(220, this.size - 220);
       if (!this.isLand(x, y, 170)) continue;
@@ -312,12 +458,28 @@ export class World {
 
     // Dense tree line that follows the coastline.
     const c = this.size / 2;
-    const ringN = 620;
+    const ringN = Math.round(620 * this.size / 13000);
     for (let i = 0; i < ringN; i++) {
       const a = (i / ringN) * TAU + this.rr(-0.005, 0.005);
       const r = this.radiusAt(a) - this.rr(150, 320);
-      this.trees.push({ x: c + Math.cos(a) * r, y: c + Math.sin(a) * r, r: this.rr(22, 32), tone: this.rng() });
+      const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
+      const bio = this.biomeAt(x, y);
+      if (bio.id === 'desert') {
+        if (this.rng() < 0.55) continue;
+        this.trees.push({ x, y, r: this.rr(24, 32), tone: this.rng(), kind: 'palm', biome: 'desert' });
+      } else {
+        this.addTree(x, y, bio, this.rr(22, 32));
+      }
     }
+  }
+
+  addTree(x, y, bio, r) {
+    const kind = bio.trees[(this.rng() * bio.trees.length) | 0];
+    let size = r ?? this.rr(20, 32);
+    if (kind === 'cactus') size = this.rr(15, 22);
+    if (kind === 'deadtree') size = this.rr(16, 24);
+    if (kind === 'pine' || kind === 'snowpine') size *= 1.08;
+    this.trees.push({ x, y, r: size, tone: this.rng(), kind, biome: bio.id });
   }
 
   addWall(x, y, w, h, opts = {}) {

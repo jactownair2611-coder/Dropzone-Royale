@@ -814,11 +814,12 @@ window.render_game_to_text = () => JSON.stringify({
 import('./world.js').then(({ World }) => {
   game.world = new World(12345);
   renderer.buildWorld(game.world);
-  game.player = { x: 4000, y: 4000, aim: 0, state: 'menu', alive: false, weapons: [null, null, null, null, null], hp: 100, shield: 0, heals: 0, wood: 0, name: 'You', team: 0, downed: false, skill: null };
+  const mid = game.world.size / 2;
+  game.player = { x: mid, y: mid, aim: 0, state: 'menu', alive: false, weapons: [null, null, null, null, null], hp: 100, shield: 0, heals: 0, wood: 0, name: 'You', team: 0, downed: false, skill: null };
   game.actors = [];
-  game.cam.x = 4000;
-  game.cam.y = 4000;
-  game.storm = { cx: 4000, cy: 4000, radius: 5200, state: 'wait', timer: 30, dps: 1 };
+  game.cam.x = mid;
+  game.cam.y = mid;
+  game.storm = { cx: mid, cy: mid, radius: game.world.size * 0.4, state: 'wait', timer: 30, dps: 1 };
   refreshMeta();
   requestAnimationFrame(frame);
 });

@@ -73,7 +73,9 @@ export class Car {
 
   seatPos(i) {
     const o = this.offsets[i] || { x: 0, y: 0 };
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    // Seat offsets use the same local frame as the body art (nose at -y).
+    const r = this.angle + Math.PI / 2;
+    const c = Math.cos(r), s = Math.sin(r);
     return { x: this.x + o.x * c - o.y * s, y: this.y + o.x * s + o.y * c };
   }
 
@@ -119,7 +121,7 @@ export class Car {
     this.seats[i] = null;
     actor.car = null;
     actor.carSeat = -1;
-    const side = this.angle + (i % 2 ? -Math.PI / 2 : Math.PI / 2);
+    const side = this.angle + (i % 2 ? Math.PI / 2 : -Math.PI / 2);
     const out = Math.max(this.def.w, this.def.h) * 0.5 + 34;
     const spot = game.world.landClamp(this.x + Math.cos(side) * out, this.y + Math.sin(side) * out, 40);
     actor.x = spot.x;

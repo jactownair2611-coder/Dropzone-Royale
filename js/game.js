@@ -9,14 +9,14 @@ import { Car, rollCarType } from './cars.js';
 import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
 
 const STORM_PHASES = [
-  { wait: 52, shrink: 30, radius: 0.431, dps: 1 },
-  { wait: 32, shrink: 24, radius: 0.306, dps: 2 },
-  { wait: 28, shrink: 20, radius: 0.206, dps: 4 },
-  { wait: 24, shrink: 16, radius: 0.135, dps: 6 },
-  { wait: 20, shrink: 14, radius: 0.0825, dps: 9 },
-  { wait: 18, shrink: 12, radius: 0.045, dps: 12 },
-  { wait: 16, shrink: 10, radius: 0.02, dps: 16 },
-  { wait: 14, shrink: 10, radius: 0.0075, dps: 20 },
+  { wait: 70, shrink: 40, radius: 0.431, dps: 1 },
+  { wait: 43, shrink: 32, radius: 0.306, dps: 2 },
+  { wait: 38, shrink: 27, radius: 0.206, dps: 4 },
+  { wait: 32, shrink: 22, radius: 0.135, dps: 6 },
+  { wait: 27, shrink: 19, radius: 0.06, dps: 9 },
+  { wait: 24, shrink: 16, radius: 0.028, dps: 12 },
+  { wait: 22, shrink: 14, radius: 0.012, dps: 16 },
+  { wait: 19, shrink: 14, radius: 0.0045, dps: 20 },
 ];
 
 export const MODES = {
@@ -92,6 +92,8 @@ export class Game {
     this.actors = [];
     this.result = null;
     this.reviveHint = null;
+    this.playerBiome = null;
+    this.biomeT = 0;
     this.cam.shake = 0;
     this.cam.zoom = 1;
 
@@ -110,7 +112,7 @@ export class Game {
     this.bus.path = path;
     this.bus.angle = path.angle;
     this.bus.t = 0;
-    this.bus.dur = 84;
+    this.bus.dur = 118;
     this.bus.x = path.sx;
     this.bus.y = path.sy;
 
@@ -226,7 +228,7 @@ export class Game {
     for (const r of world.roads) {
       const horiz = r.w > r.h;
       const len = horiz ? r.w : r.h;
-      const count = Math.max(2, Math.round(len / 780));
+      const count = Math.max(2, Math.round(len / 900));
       for (let i = 0; i < count; i++) {
         const f = (i + rand(0.75, 0.2)) / count;
         const x = horiz ? r.x + r.w * f : r.x + r.w * rand(0.7, 0.3);
@@ -245,7 +247,7 @@ export class Game {
       }
     }
     let made = 0;
-    const limit = 150;
+    const limit = 260;
     for (const spot of spots.sort(() => Math.random() - 0.5)) {
       if (made >= limit) break;
       if (!world.isLand(spot.x, spot.y, 260)) continue;
@@ -474,6 +476,18 @@ export class Game {
       this.pings.length = write;
     }
     if (this.over) { this.updateEffects(dt); return; }
+
+    // Let the player know when they cross into a new biome.
+    this.biomeT = (this.biomeT || 0) - dt;
+    if (this.biomeT <= 0 && this.player && this.world.biomeAt) {
+      this.biomeT = 0.5;
+      const p = this.player;
+      if (p.alive && (p.state === 'ground' || p.state === 'fall' || p.state === 'glide')) {
+        const b = this.world.biomeAt(p.x, p.y);
+        if (this.playerBiome && b.id !== this.playerBiome) this.toast(`Entering ${b.name}`);
+        this.playerBiome = b.id;
+      }
+    }
 
     if (this.bus.t < this.bus.dur) {
       this.bus.t += dt;
@@ -889,7 +903,8 @@ export class Game {
 
   nearestTree(x, y, maxD) {
     let best = null, bestD = maxD * maxD;
-    for (const t of this.world.trees) {
+    const near = this.world.nearby('trees', x - maxD, y - maxD, x + maxD, y + maxD, this._treeQ || (this._treeQ = []));
+    for (const t of near) {
       if (t.dead) continue;
       const d2 = (t.x - x) ** 2 + (t.y - y) ** 2;
       if (d2 < bestD) { bestD = d2; best = t; }

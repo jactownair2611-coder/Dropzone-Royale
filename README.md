@@ -1,6 +1,6 @@
 # Dropzone Royale
 
-A cartoon top-down battle royale that runs entirely in the browser. One hundred participants drop from a battle bus onto an irregular 13,000 x 13,000 island, loot weapons and chests, chop trees for building material and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
+A cartoon top-down battle royale that runs entirely in the browser. One hundred participants drop from a battle bus onto an irregular 22,000 x 22,000 island split into six biomes (meadows, deep forest, frozen peaks, desert, swamp and autumn woods), loot weapons and chests, chop trees for building material and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
 
 This is an original game. It is not a copy of, and is not affiliated with, any other battle royale title or its assets.
 
@@ -90,7 +90,7 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - Squads use the cars too: bots take the wheel, carry a team mate or three to a far landmark, promote a passenger when the driver is knocked, then park and fight. A car that grinds to a halt is abandoned.
 - Fourteen weapons (pistol, SMG, Uzi, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, sniper, minigun, rocket launcher, grenade launcher) in four rarity tiers that scale damage.
 - Loot on the floor, inside buildings and in golden chests, plus ammo piles and stackable med kits. Ground loot is taken with E, never by walking over it.
-- Seventeen named landmarks, roughly 180 buildings with interiors, shipping containers, 1000+ trees, rocks, three lakes and connecting roads on an irregular 13,000 x 13,000 island: a generated coastline of bays, peninsulas and a sandy shore, with deep water beyond it that nobody can enter.
+- Seventeen named landmarks, roughly 180 buildings with interiors, shipping containers, 1000+ trees, rocks, three lakes and connecting roads on an irregular 22,000 x 22,000 island split into six biomes (meadows, deep forest, frozen peaks, desert, swamp and autumn woods): a generated coastline of bays, peninsulas and a sandy shore, with deep water beyond it that nobody can enter.
 - Eight storm phases scaled to the island with increasing damage per second, a live countdown, an on-screen edge glow and a minimap circle.
 - Kill feed with knocked and eliminated states, damage numbers, hit flashes, muzzle flashes, explosions, screen shake, squad panel and a results screen that reports coins and XP earned.
 - Procedural audio for gunshots, hits, pickups, chests, the storm and the bus.
