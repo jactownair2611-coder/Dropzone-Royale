@@ -141,7 +141,7 @@ export class Game {
         id: idx++, name: nameFor(), isBot: true, isAlly: ally, team, x: this.bus.x, y: this.bus.y,
         preset: presetSkin, glider: pick(GLIDERS), tool: pick(PICKAXES), skill: rollSkill(ally),
       });
-      b.squadIndex = ally ? alliesSpawned++ : 0;
+      b.squadIndex = this.actors.filter((x) => x.team === team).length + 1;
       b.loadoutT = rand(1.5);
       b.jumpAt = jt;
       const jx = path.sx + (path.ex - path.sx) * (jt / this.bus.dur);
@@ -159,6 +159,14 @@ export class Game {
         b.landX = clamp(jx + rand(900, -900), 250, S - 250);
         b.landY = clamp(jy + rand(900, -900), 250, S - 250);
       }
+      if (!ally) {
+        // Squads drop together on one spot.
+        const mate = this.actors.find((a) => a.team === team);
+        if (mate && mate.landX != null) {
+          b.landX = clamp(mate.landX + rand(280, -280), 250, S - 250);
+          b.landY = clamp(mate.landY + rand(280, -280), 250, S - 250);
+        }
+      }
       if (ally) {
         b.landX = clamp(this.player.landX || b.landX, 300, S - 300);
         b.landY = clamp(this.player.landY || b.landY, 300, S - 300);
@@ -174,12 +182,18 @@ export class Game {
       this.actors.push(b);
       return b;
     };
-    let alliesSpawned = 0;
     for (let i = 1; i < teamSize; i++) spawnBot(0, true);
     for (let t = 1; t < teamCount; t++) {
       for (let m = 0; m < teamSize; m++) spawnBot(t, false);
     }
     this.teams = teamCount;
+
+    // Every squad picks a leader at random; the player is only sometimes it.
+    this.teamLeaders = {};
+    for (let t = 0; t < teamCount; t++) {
+      const squad = this.actors.filter((a) => a.team === t);
+      if (squad.length) this.teamLeaders[t] = pick(squad).id;
+    }
 
     this.storm = {
       cx: S / 2, cy: S / 2, radius: S * 0.565, phase: -1, state: 'wait',
@@ -282,6 +296,18 @@ export class Game {
 
   ring(x, y, color = '#ffe9a8', r = 40) {
     this.particles.push({ x, y, vx: 0, vy: 0, life: 0.3, maxLife: 0.3, color, size: r, kind: 'ring' });
+  }
+
+  // Current squad leader, promoted at random when the old one goes down.
+  leaderFor(team) {
+    let id = this.teamLeaders ? this.teamLeaders[team] : null;
+    let lead = this.actors.find((a) => a.id === id);
+    if (lead && lead.alive && !lead.downed) return lead;
+    const pool = this.actors.filter((a) => a.team === team && a.alive && !a.downed);
+    if (!pool.length) return null;
+    lead = pick(pool);
+    if (this.teamLeaders) this.teamLeaders[team] = lead.id;
+    return lead;
   }
 
   matesOf(actor) {

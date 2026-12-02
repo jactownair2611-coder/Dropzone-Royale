@@ -515,3 +515,16 @@ button.ghost.small { padding: 8px 12px; font-size: 12px; border-radius: 9px; box
   .heals { bottom: 108px; }
   .cat { padding: 5px 11px; font-size: 12px; }
 }
+
+.mate-row b i.lead {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #0d1218;
+  background: #ffd23f;
+  border-radius: 4px;
+  padding: 1px 4px;
+  margin-left: 4px;
+  vertical-align: 1px;
+}

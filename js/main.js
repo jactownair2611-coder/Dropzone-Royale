@@ -538,8 +538,9 @@ function updateHud() {
     ui.mates.innerHTML = mates.map((a) => {
       const hp = a.downed ? clamp(a.bleed / 45, 0, 1) * 100 : clamp(a.hp, 0, 100);
       const rank = a.skill ? a.skill.name : '';
+      const lead = typeof game.leaderFor === 'function' && game.leaderFor(p.team) === a;
       return `<div class="mate-row ${a.alive ? '' : 'dead'} ${a.downed ? 'down' : ''}">
-        <b>${a.alive ? escapeHtml(a.name) : 'out'}<em>${rank}</em></b>
+        <b>${a.alive ? escapeHtml(a.name) : 'out'}<em>${rank}</em>${lead ? '<i class="lead">Lead</i>' : ''}</b>
         <i><span style="width:${a.alive ? hp : 0}%"></span></i>
       </div>`;
     }).join('');

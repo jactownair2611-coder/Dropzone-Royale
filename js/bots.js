@@ -40,13 +40,12 @@ function nearestDownedMate(bot, game) {
   return best;
 }
 
-// The player leads the squad while standing; otherwise the senior standing mate does.
+// The squad leader is a random member of the team, promoted again if they fall.
 function teamLeader(bot, game) {
-  const p = game.player;
-  if (p && p.team === bot.team && p.alive && !p.downed) return p;
+  const lead = game.leaderFor ? game.leaderFor(bot.team) : null;
+  if (lead) return lead;
   const mates = standingMates(bot, game);
-  if (!mates.length) return null;
-  return mates[0];
+  return mates.length ? mates[0] : null;
 }
 
 export function updateBot(bot, game, dt) {
@@ -156,23 +155,33 @@ export function updateBot(bot, game, dt) {
     }
     if (!bot.target && !bot.healT && !bot.reviving) {
       // Allies save kits for a mate who is worse off.
-      const hurtMate = bot.isAlly && bot.heals > 0 && standingMates(bot, game)
+      const hurtMate = bot.heals > 0 && standingMates(bot, game)
         .some((m) => m !== bot && m.heals === 0 && m.hp < 62 && dist(bot.x, bot.y, m.x, m.y) < 460);
       if (!hurtMate && wantHeal(bot)) bot.startHeal();
     }
   }
   if (bot.reactT > 0) bot.reactT -= dt;
 
-  // Allies never chase a fight far from the squad.
-  if (bot.isAlly && bot.target) {
+  // Bots never chase a fight far from the squad.
+  if (bot.target) {
     const lead = teamLeader(bot, game);
+    let drop = false;
     if (lead && lead !== bot) {
       const away = dist(bot.x, bot.y, lead.x, lead.y);
-      if (away > 620 && dist(lead.x, lead.y, bot.target.x, bot.target.y) > 460) {
-        bot.target = null;
-        bot.lastSeen = null;
-        bot.targetSeen = 3;
-      }
+      if (away > 620 && dist(lead.x, lead.y, bot.target.x, bot.target.y) > 460) drop = true;
+    }
+    // The player's squad fights near the player, whoever is leading it.
+    const p = game.player;
+    if (!drop && p && p !== bot && p.team === bot.team && p.alive && !p.downed) {
+      const chase = dist(bot.target.x, bot.target.y, p.x, p.y);
+      if (chase > 820 && dist(bot.x, bot.y, p.x, p.y) > 460) drop = true;
+    }
+    if (drop) {
+      bot.target = null;
+      bot.lastSeen = null;
+      bot.targetSeen = 3;
+      bot.goal = cohesionGoal(bot, game) || bot.goal;
+      bot.goalT = 1.6;
     }
   }
 
@@ -184,12 +193,17 @@ export function updateBot(bot, game, dt) {
   }
 
   // --- Squad support: hand off guns and heals, then regroup.
-  if (bot.isAlly && !bot.target && !bot.reviving && !bot.healT) {
+  if (!bot.target && !bot.reviving && !bot.healT) {
     if (handleGift(bot, game, dt)) return;
     if (shareHeal(bot, game, dt)) return;
     // A thin loadout is worth a short detour before falling back in.
-    const hungry = bot.weaponCount() < 3 && !!nearestWeaponItem(bot, game, weaponValue(bot), 620);
-    const regroup = hungry ? null : cohesionGoal(bot, game);
+    bot.hungryT = (bot.hungryT || 0) - dt;
+    if (bot.hungryT <= 0) {
+      bot.hungryT = rand(0.5, 0.9);
+      bot.hungry = bot.weaponCount() < 3 && !!nearestWeaponItem(bot, game, weaponValue(bot), 620);
+    }
+    const coh = cohesionGoal(bot, game);
+    const regroup = coh && (coh.guard || !bot.hungry) ? coh : null;
     if (regroup) {
       if (dist(bot.x, bot.y, regroup.x, regroup.y) > 22) {
         moveTo(bot, game, regroup.x, regroup.y, dt, 1.06);
@@ -292,8 +306,8 @@ export function updateBot(bot, game, dt) {
   applyMove(bot, game, dt);
   separate(bot, game, dt);
 
-  // Enemies still drift toward their own side when nothing else is happening.
-  if (!bot.isAlly && !tgt) keepNearOwnSquad(bot, game, dt);
+  // Bots with no leader still drift toward their own side.
+  if (!tgt && !teamLeader(bot, game)) keepNearOwnSquad(bot, game, dt);
 }
 
 function updateDowned(bot, game, dt) {
@@ -341,24 +355,36 @@ function squadFocus(bot, game) {
   return best;
 }
 
-// Where an escort should stand: close behind the leader, or between the
-// leader and the nearest threat while the leader heals or revives.
+// Where an escort should stand: close behind the anchor, or between the
+// anchor and the nearest threat while they heal or revive.
 function cohesionGoal(bot, game) {
   const leader = teamLeader(bot, game);
-  if (!leader || leader === bot) return null;
+  if (!leader) return null;
+  const p = game.player;
+  const playerUp = p && p !== bot && p.team === bot.team && p.alive && !p.downed;
+  // A bot leading the player's squad shadows the player instead of roaming.
+  const anchor = (leader === bot && playerUp) ? p : leader;
+  if (anchor === bot) return null;
+
   const idx = bot.squadIndex || 1;
-  const threat = findVisibleEnemy(bot, game, 620) || findVisibleEnemy(leader, game, 620);
-  if (threat && (leader.healT > 0 || leader.reviving || leader.hp < 45)) {
-    const a = angleTo(leader.x, leader.y, threat.a.x, threat.a.y);
-    return { x: leader.x + Math.cos(a) * 58, y: leader.y + Math.sin(a) * 58 };
+  const inTrouble = (a) => !!a && (a.healT > 0 || a.reviving || a.hp < 45);
+  let ward = anchor;
+  if (playerUp && p !== anchor && inTrouble(p) && dist(bot.x, bot.y, p.x, p.y) < 620) ward = p;
+  if (inTrouble(ward)) {
+    const threat = findVisibleEnemy(ward, game, 620);
+    const a = threat ? angleTo(ward.x, ward.y, threat.a.x, threat.a.y) : ward.aim + Math.PI;
+    const off = threat ? 58 : 74;
+    return { x: ward.x + Math.cos(a) * off, y: ward.y + Math.sin(a) * off, guard: true };
   }
-  const d = dist(bot.x, bot.y, leader.x, leader.y);
-  if (d < 190) return null;
-  const back = leader.aim + Math.PI;
-  const side = (idx % 2 ? 1 : -1) * (48 + idx * 22);
+
+  const ring = bot.team === (p ? p.team : -1) ? 190 : 230;
+  const d = dist(bot.x, bot.y, anchor.x, anchor.y);
+  if (d < ring) return null;
+  const back = anchor.aim + Math.PI;
+  const side = (bot.team === (p ? p.team : -1) ? 1 : 1.3) * (idx % 2 ? 1 : -1) * (48 + idx * 22);
   return {
-    x: leader.x + Math.cos(back) * 74 + Math.cos(back + Math.PI / 2) * side,
-    y: leader.y + Math.sin(back) * 74 + Math.sin(back + Math.PI / 2) * side,
+    x: anchor.x + Math.cos(back) * 80 + Math.cos(back + Math.PI / 2) * side,
+    y: anchor.y + Math.sin(back) * 80 + Math.sin(back + Math.PI / 2) * side,
   };
 }
 
@@ -617,8 +643,53 @@ function nearestEnemyAny(bot, game, range) {
 }
 
 function decideGoal(bot, game) {
+  decideGoalRaw(bot, game);
+  leashToPlayer(bot, game);
+}
+
+// A bot in charge of the player's squad still plans around the player, so it
+// cannot wander off and drag the whole squad away from them.
+function leashToPlayer(bot, game) {
+  const p = game.player;
+  if (!p || !bot.goal || p === bot || p.team !== bot.team || !p.alive || p.downed) return;
+  if (teamLeader(bot, game) !== bot) return;
+  const dx = bot.goal.x - p.x, dy = bot.goal.y - p.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 560) return;
+  const here = dist(bot.x, bot.y, p.x, p.y);
+  if (here > 430) {
+    // Too far out: fall back to the player first instead of loitering at the edge.
+    const back = cohesionGoal(bot, game);
+    if (back) {
+      bot.goal = { x: back.x, y: back.y };
+      bot.lootGoal = null;
+      bot.chopTree = null;
+      return;
+    }
+  }
+  bot.goal = {
+    x: clamp(p.x + (dx / d) * 560, 200, game.world.size - 200),
+    y: clamp(p.y + (dy / d) * 560, 200, game.world.size - 200),
+  };
+  bot.lootGoal = null;
+  bot.chopTree = null;
+}
+
+function decideGoalRaw(bot, game) {
   bot.goalT = (bot.goalT || 0) - 0.18;
   if (bot.goal && bot.goalT > 0) return;
+
+  const leader = teamLeader(bot, game);
+
+  // Anyone stranded far from the squad walks back before anything else.
+  if (leader && leader !== bot && dist(bot.x, bot.y, leader.x, leader.y) > 820) {
+    const back = cohesionGoal(bot, game);
+    if (back) {
+      bot.goal = back;
+      bot.goalT = rand(1.6, 2.6);
+      return;
+    }
+  }
 
   if (bot.lootGoal && !bot.lootGoal.taken) {
     const d = dist(bot.x, bot.y, bot.lootGoal.x, bot.lootGoal.y);
@@ -627,7 +698,6 @@ function decideGoal(bot, game) {
   }
 
   const unarmed = bot.weaponCount() === 0;
-  const leader = bot.isAlly ? teamLeader(bot, game) : null;
   let item = nearestWeaponItem(bot, game, weaponValue(bot), unarmed ? 1500 : 640);
   if (item && leader && dist(leader.x, leader.y, item.x, item.y) > 620) item = null;
   if (item) {
@@ -649,14 +719,14 @@ function decideGoal(bot, game) {
   }
 
   const chest = nearestChestForBot(bot, game);
-  if (chest && bot.weaponCount() < 4) {
+  if (chest && bot.weaponCount() < 4 && (!leader || dist(leader.x, leader.y, chest.x, chest.y) < 560)) {
     bot.goal = chest;
     bot.goalT = 3;
     return;
   }
 
   // Allies regroup with the squad instead of roaming alone.
-  if (bot.isAlly && bot.weaponCount() > 0) {
+  if (bot.weaponCount() > 0) {
     const regroup = cohesionGoal(bot, game);
     if (regroup) {
       bot.goal = regroup;

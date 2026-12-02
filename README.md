@@ -41,7 +41,7 @@ On touch screens the left half of the screen is a movement stick and the right h
 | Duo | 20 teams of 2 | One ally bot, knockouts and revives |
 | Squad | 10 teams of 4 | Three ally bots, knockouts and revives |
 
-Every mode fields 40 participants. Ally bots share your team colour, follow a squad target, revive you when you are down and can be revived by holding E next to them.
+Every mode fields 40 participants. Ally bots share your team colour, follow a squad target, revive you when you are down and can be revived by holding E next to them. Every squad in the match, yours and the enemy ones, runs the same teamwork code.
 
 ## Knockdowns and revives
 
@@ -57,7 +57,10 @@ When a player takes lethal damage while a team mate is still standing, they go d
 
 ## Squad behaviour
 
-- Allies hold formation behind the leader, body-block toward a threat while the leader heals or revives, and never chase a fight far from the squad.
+- Every squad picks its leader at random when the match starts, and the player is only the leader some of the time. The squad panel marks whoever currently leads with a Lead tag.
+- Leaders keep the squad together: followers hold formation behind them, body-block toward a threat while a mate heals or revives, and never chase a fight far from the squad.
+- A bot leading your squad plans its moves around you, so the squad cannot wander off and leave you behind.
+- Squads of the same team land in a cluster around their first member, and anyone stranded more than 820 px from the leader walks back before doing anything else.
 - They carry spare guns to a team mate with an empty slot, hand over a med kit when a team mate is hurt and out of kits, and pick up kits themselves.
 - Bots switch weapons by range before firing, so a shotgun comes out in a building and a marksman rifle at distance.
 - Bots chop trees, build cover while healing and under fire, revive downed team mates and rotate with the storm.
