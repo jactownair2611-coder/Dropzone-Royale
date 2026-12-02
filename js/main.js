@@ -1,8 +1,9 @@
 import { clamp, dist, angleTo, rand, formatTime, TAU } from './util.js';
-import { Game } from './game.js';
+import { Game, MODES, REVIVE_TIME } from './game.js';
 import { Renderer } from './render.js';
 import { Sfx } from './audio.js';
 import { RARITIES, weaponLabel, AMMO } from './weapons.js';
+import { profile, SKINS, PASS, TIER_XP, MAX_TIER } from './meta.js';
 
 const canvas = document.getElementById('game');
 const mini = document.getElementById('minimap');
@@ -13,16 +14,27 @@ const game = new Game(sfx);
 const el = (id) => document.getElementById(id);
 const ui = {
   hud: el('hud'), menu: el('menu'), end: el('endScreen'), pause: el('pauseScreen'),
+  pass: el('passScreen'),
   stormLabel: el('stormLabel'), stormPill: el('stormPill'), aliveCount: el('aliveCount'),
   killfeed: el('killfeed'), shieldFill: el('shieldFill'), shieldText: el('shieldText'),
   healthFill: el('healthFill'), healthText: el('healthText'), stormTag: el('stormTag'),
   slots: [...document.querySelectorAll('#weaponbar .slot')],
   bandage: el('bandageCount'), potion: el('potionCount'), medkit: el('medkitCount'),
-  dropHint: el('dropHint'), prompt: el('prompt'), promptText: el('promptText'),
+  dropHint: el('dropHint'), prompt: el('prompt'), promptText: el('promptText'), promptFill: el('promptFill'),
   toast: el('toast'), crosshair: el('crosshair'), debug: el('debug'),
   endTitle: el('endTitle'), endSub: el('endSub'), endKills: el('endKills'),
   endPlace: el('endPlace'), endDamage: el('endDamage'), endCard: el('endCard'),
+  endCoins: el('endCoins'), endXp: el('endXp'), tierUp: el('tierUp'),
   menuBots: el('menuBots'), hintbar: el('hintbar'), killCount: el('killCount'),
+  mates: el('matesPanel'), downBanner: el('downBanner'), downFill: el('downFill'),
+  downSub: el('downSub'),
+  coinCount: el('coinCount'), tierNum: el('tierNum'), passPct: el('passPct'),
+  menuPassFill: el('menuPassFill'), passXp: el('passXp'),
+  careerMatches: el('careerMatches'), careerWins: el('careerWins'),
+  careerKills: el('careerKills'), careerBest: el('careerBest'),
+  passTier: el('passTier'), passXpBig: el('passXpBig'), passCoins: el('passCoins'),
+  passFill: el('passFill'), passTrack: el('passTrack'), locker: el('locker'),
+  modeRow: el('modeRow'),
 };
 
 const input = {
@@ -34,22 +46,81 @@ const input = {
 
 let phase = 'menu';
 let paused = false;
+let selectedMode = 'solo';
 let last = performance.now();
 let acc = 0;
 let fps = 60;
 let fpsAcc = 0, fpsFrames = 0;
 
+// ---------------------------------------------------------------- meta screens
+function refreshMeta() {
+  const t = profile.tier();
+  const prog = profile.tierProgress();
+  ui.coinCount.textContent = String(profile.coins);
+  ui.tierNum.textContent = String(t + 1);
+  ui.passPct.textContent = `${Math.round(prog.pct * 100)}%`;
+  ui.menuPassFill.style.width = `${Math.round(((t + prog.pct) / MAX_TIER) * 100)}%`;
+  ui.passXp.textContent = t >= MAX_TIER ? 'Tier 30 reached' : `${prog.into} / ${prog.need} xp`;
+  ui.careerMatches.textContent = String(profile.matches);
+  ui.careerWins.textContent = String(profile.wins);
+  ui.careerKills.textContent = String(profile.kills);
+  ui.careerBest.textContent = profile.bestPlace >= 40 ? '-' : `#${profile.bestPlace}`;
+}
+
+function renderPass() {
+  const t = profile.tier();
+  const prog = profile.tierProgress();
+  ui.passTier.textContent = String(t + 1);
+  ui.passXpBig.textContent = t >= MAX_TIER ? 'max tier' : `${prog.into} / ${prog.need} xp to tier ${t + 2}`;
+  ui.passCoins.textContent = String(profile.coins);
+  ui.passFill.style.width = `${((t + prog.pct) / MAX_TIER) * 100}%`;
+  ui.passTrack.innerHTML = PASS.map((r) => {
+    const done = t >= r.tier;
+    const next = !done && t + 1 === r.tier;
+    return `<div class="tier-card ${done ? 'done' : ''} ${next ? 'next' : ''}">
+      <b>Tier ${r.tier}</b><span>${r.label}</span><em>${done ? 'claimed' : 'locked'}</em>
+    </div>`;
+  }).join('');
+  ui.locker.innerHTML = SKINS.map((s) => {
+    const owned = profile.ownSkin(s.id);
+    const equipped = profile.equipped === s.id;
+    return `<button class="skin-card ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'}" data-skin="${s.id}">
+      <span class="skin-swatch"><i style="background:${s.shirt}"></i><i style="background:${s.pants}"></i><i style="background:${s.hatColor}"></i></span>
+      <span>${s.name}</span>
+      <small>${owned ? (equipped ? 'equipped' : 'tap to equip') : `tier ${s.tier}`}</small>
+    </button>`;
+  }).join('');
+}
+
+function showPass() {
+  renderPass();
+  ui.pass.classList.remove('hidden');
+}
+
+ui.passTrack.addEventListener('click', () => {});
+ui.locker.addEventListener('click', (e) => {
+  const card = e.target.closest('[data-skin]');
+  if (!card) return;
+  const id = card.dataset.skin;
+  if (!profile.ownSkin(id)) { game.toast(`Unlocks at tier ${SKINS.find((s) => s.id === id).tier}`); return; }
+  profile.equip(id);
+  renderPass();
+  refreshMeta();
+});
+
 // ---------------------------------------------------------------- match flow
 function startMatch() {
-  game.newMatch(39);
+  game.newMatch(selectedMode, profile.skin());
   renderer.buildWorld(game.world);
   phase = 'playing';
   paused = false;
   ui.menu.classList.add('hidden');
   ui.end.classList.add('hidden');
   ui.pause.classList.add('hidden');
+  ui.pass.classList.add('hidden');
   ui.hud.classList.remove('hidden');
   ui.killfeed.innerHTML = '';
+  ui.mates.innerHTML = '';
   sfx.init();
   sfx.resume();
   sfx.bus();
@@ -60,17 +131,22 @@ function startMatch() {
 function endMatch() {
   if (phase === 'end') return;
   phase = 'end';
-  const p = game.player;
-  const won = game.won;
-  ui.endTitle.textContent = won ? 'Victory' : 'Eliminated';
-  ui.endSub.textContent = won
-    ? 'You outlasted every bot on the island'
-    : `Placed #${p.place || game.aliveCount() + 1} of 40`;
-  ui.endKills.textContent = String(p.kills);
-  ui.endPlace.textContent = `#${p.place || game.aliveCount() + 1}`;
-  ui.endDamage.textContent = String(Math.round(p.damage));
-  ui.endCard.classList.toggle('lose', !won);
-  ui.endCard.classList.toggle('win', won);
+  const res = game.finishMatch(game.won ? 1 : game.aliveTeams() + 1);
+  const earned = profile.addMatch(res);
+  refreshMeta();
+  ui.endTitle.textContent = res.won ? 'Victory' : 'Eliminated';
+  ui.endSub.textContent = res.won
+    ? `Last team standing in ${MODES[res.mode].name}`
+    : `Placed #${res.place} of ${res.teams} ${res.mode === 'solo' ? 'players' : 'teams'}`;
+  ui.endKills.textContent = String(res.kills);
+  ui.endPlace.textContent = `#${res.place}`;
+  ui.endDamage.textContent = String(res.damage);
+  ui.endCoins.textContent = `+${earned.coins}`;
+  ui.endXp.textContent = `+${earned.xp}`;
+  ui.tierUp.classList.toggle('hidden', earned.tierAfter === earned.tierBefore);
+  if (earned.tierAfter > earned.tierBefore) ui.tierUp.textContent = `Tier ${earned.tierAfter} unlocked`;
+  ui.endCard.classList.toggle('lose', !res.won);
+  ui.endCard.classList.toggle('win', res.won);
   ui.end.classList.remove('hidden');
   ui.crosshair.style.display = 'none';
 }
@@ -81,9 +157,12 @@ function toMenu() {
   ui.menu.classList.remove('hidden');
   ui.end.classList.add('hidden');
   ui.pause.classList.add('hidden');
+  ui.pass.classList.add('hidden');
   ui.hud.classList.add('hidden');
   ui.crosshair.style.display = 'none';
+  ui.downBanner.classList.add('hidden');
   sfx.setStorm(0);
+  refreshMeta();
 }
 
 function togglePause() {
@@ -102,6 +181,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape') {
     if (phase === 'end') return;
     if (phase === 'playing') togglePause();
+    if (phase === 'menu' && !ui.pass.classList.contains('hidden')) ui.pass.classList.add('hidden');
     return;
   }
   if (k === 'm') { sfx.setMuted(!sfx.muted); game.toast(sfx.muted ? 'Muted' : 'Sound on'); return; }
@@ -111,7 +191,6 @@ window.addEventListener('keydown', (e) => {
   if (k === ' ') {
     if (p.state === 'bus') {
       game.dropFromBus(p);
-      game.bus.t = game.bus.t;
       game.toast('Parachute out');
     }
   }
@@ -190,6 +269,17 @@ const endTouch = (e) => {
 canvas.addEventListener('touchend', endTouch, { passive: true });
 canvas.addEventListener('touchcancel', endTouch, { passive: true });
 
+function downedAllyNear() {
+  const p = game.player;
+  let best = null, bestD = 66;
+  for (const a of game.actors) {
+    if (a === p || !a.alive || !a.downed || a.team !== p.team) continue;
+    const d = dist(p.x, p.y, a.x, a.y);
+    if (d < bestD) { bestD = d; best = a; }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------- player step
 function stepPlayer(dt) {
   const p = game.player;
@@ -204,7 +294,8 @@ function stepPlayer(dt) {
   const m = Math.hypot(ix, iy);
   if (m > 0) { ix /= m; iy /= m; }
 
-  const speed = p.speed * (p.healT > 0 ? 0.42 : 1);
+  const base = p.downed ? 62 : p.speed;
+  const speed = base * (p.healT > 0 ? 0.42 : 1);
   const tx = ix * speed, ty = iy * speed;
   const accel = 1 - Math.exp(-14 * dt);
   p.vx += (tx - p.vx) * accel;
@@ -226,17 +317,26 @@ function stepPlayer(dt) {
   }
   p.walk += Math.hypot(p.vx, p.vy) * dt * 0.035;
 
-  // Aim from cursor.
   const wx = game.cam.x + (input.mouse.x - renderer.w / 2) / renderer.zoom;
   const wy = game.cam.y + (input.mouse.y - renderer.h / 2) / renderer.zoom;
   if (p.state !== 'bus') p.aim = angleTo(p.x, p.y, wx, wy);
 
+  if (p.downed) {
+    const mate = downedAllyNear();
+    if (mate && input.keys.has('e')) game.tryRevive(p, dt, mate);
+    return;
+  }
+
   if (p.state === 'ground' && input.mouse.down && p.canFire()) {
     p.fire(game, p.aim, 1);
   }
-  // Auto reload on empty.
   const w = p.weapon;
   if (w && w.mag <= 0 && p.reloadT <= 0 && p.ammoFor(w) > 0) p.startReload();
+
+  // Hold E to revive a downed teammate.
+  const rev = downedAllyNear();
+  if (rev && input.keys.has('e')) game.tryRevive(p, dt, rev);
+  else if (p.reviving) { p.reviving = null; p.reviveT = 0; }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -255,7 +355,7 @@ function updateHud() {
   ui.medkit.textContent = String(p.heals.medkit);
   for (const node of document.querySelectorAll('.heal')) {
     const kind = node.dataset.heal;
-    node.classList.toggle('usable', (p.heals[kind] || 0) > 0 && p.healT <= 0);
+    node.classList.toggle('usable', (p.heals[kind] || 0) > 0 && p.healT <= 0 && !p.downed);
   }
 
   if (s.state === 'wait') {
@@ -289,10 +389,38 @@ function updateHud() {
     slot.classList.toggle('active', p.slot === i);
   });
 
+  // Squad panel.
+  const mates = game.actors.filter((a) => a.team === p.team && a !== p);
+  if (mates.length) {
+    ui.mates.innerHTML = mates.map((a) => {
+      const hp = a.downed ? clamp(a.bleed / 45, 0, 1) * 100 : clamp(a.hp, 0, 100);
+      return `<div class="mate-row ${a.alive ? '' : 'dead'} ${a.downed ? 'down' : ''}">
+        <b>${a.alive ? escapeHtml(a.name) : 'out'}</b>
+        <i><span style="width:${a.alive ? hp : 0}%"></span></i>
+      </div>`;
+    }).join('');
+  } else ui.mates.innerHTML = '';
+
   ui.dropHint.classList.toggle('hidden', !(p.state === 'bus' && phase === 'playing'));
-  const chest = p.alive ? game.nearestChest(p.x, p.y, 56) : null;
-  ui.prompt.classList.toggle('hidden', !chest);
-  if (chest) ui.promptText.textContent = 'Open chest';
+  const chest = p.alive && !p.downed ? game.nearestChest(p.x, p.y, 56) : null;
+  const revTarget = p.alive && !p.downed ? downedAllyNear() : null;
+  ui.prompt.classList.toggle('hidden', !chest && !revTarget);
+  if (revTarget) {
+    ui.promptText.textContent = `Hold to revive ${revTarget.name}`;
+    ui.promptFill.style.width = `${clamp(p.reviveT / REVIVE_TIME, 0, 1) * 100}%`;
+  } else if (chest) {
+    ui.promptText.textContent = 'Open chest';
+    ui.promptFill.style.width = '0%';
+  }
+
+  ui.downBanner.classList.toggle('hidden', !p.downed);
+  if (p.downed) {
+    ui.downFill.style.width = `${clamp(p.bleed / 45, 0, 1) * 100}%`;
+    const rescuer = game.actors.find((a) => a.reviving === p && a.reviveT > 0);
+    ui.downSub.textContent = rescuer
+      ? `${rescuer.name} is reviving you`
+      : mates.some((a) => a.alive && !a.downed) ? `Crawl to a teammate · ${Math.ceil(p.bleed)}s` : `No one left · ${Math.ceil(p.bleed)}s`;
+  }
 
   if (p.reloadT > 0) ui.toast.textContent = 'Reloading…';
   if (game.toastT > 0 && game.toastText) {
@@ -302,11 +430,11 @@ function updateHud() {
     ui.toast.classList.remove('show');
   }
 
-  const feed = game.killfeed.map((k) => `${k.killer}|${k.victim}`).join(',');
+  const feed = game.killfeed.map((k) => `${k.killer}|${k.victim}|${k.knock ? 'k' : 'e'}`).join(',');
   if (feed !== lastFeedKey) {
     lastFeedKey = feed;
     ui.killfeed.innerHTML = game.killfeed.slice(-4).map((k) => (
-      `<div class="kill-row ${k.mine ? 'mine' : ''}"><b>${escapeHtml(k.killer)}</b> eliminated <span class="victim">${escapeHtml(k.victim)}</span></div>`
+      `<div class="kill-row ${k.mine ? 'mine' : ''}"><b>${escapeHtml(k.killer)}</b> ${k.knock ? 'knocked' : 'eliminated'} <span class="victim">${escapeHtml(k.victim)}</span></div>`
     )).join('');
   }
 
@@ -375,14 +503,25 @@ function positionCrosshair() {
 el('playBtn').addEventListener('click', startMatch);
 el('howBtn').addEventListener('click', () => el('howCard').classList.toggle('hidden'));
 el('howClose').addEventListener('click', () => el('howCard').classList.add('hidden'));
+el('passBtn').addEventListener('click', showPass);
+el('passClose').addEventListener('click', () => ui.pass.classList.add('hidden'));
 el('againBtn').addEventListener('click', startMatch);
+el('endMenuBtn').addEventListener('click', toMenu);
 el('resumeBtn').addEventListener('click', togglePause);
 el('quitBtn').addEventListener('click', toMenu);
+ui.modeRow.addEventListener('click', (e) => {
+  const card = e.target.closest('.mode-card');
+  if (!card) return;
+  selectedMode = card.dataset.mode;
+  for (const c of ui.modeRow.querySelectorAll('.mode-card')) c.classList.toggle('active', c === card);
+  ui.menuBots.textContent = String(selectedMode === 'solo' ? 39 : selectedMode === 'duo' ? 38 : 36);
+});
 window.addEventListener('resize', () => renderer.resize());
 
 // Debug hooks used by automated play-testing.
 window.__game = game;
 window.__renderer = renderer;
+window.__profile = profile;
 window.advanceTime = (ms) => {
   let left = ms;
   while (left > 0) {
@@ -396,12 +535,15 @@ window.advanceTime = (ms) => {
 window.render_game_to_text = () => JSON.stringify({
   phase,
   paused,
+  mode: game.mode,
   busT: +game.bus.t.toFixed(2),
   player: {
     x: Math.round(game.player.x), y: Math.round(game.player.y),
     hp: Math.round(game.player.hp), shield: Math.round(game.player.shield),
     state: game.player.state, alive: game.player.alive, alt: Math.round(game.player.alt),
-    slot: game.player.slot,
+    slot: game.player.slot, downed: game.player.downed, bleed: Math.round(game.player.bleed),
+    team: game.player.team,
+    mates: game.actors.filter((a) => a.team === game.player.team && a !== game.player).map((a) => ({ name: a.name, hp: Math.round(a.hp), downed: a.downed, alive: a.alive, dist: Math.round(dist(a.x, a.y, game.player.x, game.player.y)) })),
     weapons: game.player.weapons.map((w) => (w ? `${RARITIES[w.rarity].name}_${w.def.id}` : null)),
     mags: game.player.weapons.map((w) => (w ? w.mag : null)),
     ammo: game.player.ammo,
@@ -411,8 +553,12 @@ window.render_game_to_text = () => JSON.stringify({
     place: game.player.place,
   },
   alive: game.aliveCount(),
+  teams: game.teams,
+  shots: game.shots || 0,
+  profile: { coins: profile.coins, xp: profile.xp, tier: profile.tier(), equipped: profile.equipped, matches: profile.matches },
   storm: { cx: Math.round(game.storm.cx), cy: Math.round(game.storm.cy), radius: Math.round(game.storm.radius), state: game.storm.state, timer: +game.storm.timer.toFixed(1), dps: game.storm.dps },
   bus: { x: Math.round(game.bus.x), y: Math.round(game.bus.y) },
+  world: { size: game.world ? game.world.size : 0, buildings: game.world ? game.world.buildings.length : 0, trees: game.world ? game.world.trees.length : 0, pois: game.world ? game.world.pois.length : 0 },
   loot: game.items.slice(0, 6).map((i) => ({ kind: i.kind, x: Math.round(i.x), y: Math.round(i.y) })),
   nearbyItems: game.items.filter((i) => dist(i.x, i.y, game.player.x, game.player.y) < 220).length,
   chestsOpen: game.chests.filter((c) => c.opened).length,
@@ -423,10 +569,11 @@ window.render_game_to_text = () => JSON.stringify({
 import('./world.js').then(({ World }) => {
   game.world = new World(12345);
   renderer.buildWorld(game.world);
-  game.player = { x: 1600, y: 1600, aim: 0, state: 'menu', alive: false, weapons: [null, null], hp: 100, shield: 0, heals: {}, name: 'You' };
+  game.player = { x: 3000, y: 3000, aim: 0, state: 'menu', alive: false, weapons: [null, null], hp: 100, shield: 0, heals: {}, name: 'You', team: 0, downed: false };
   game.actors = [];
-  game.cam.x = 1600;
-  game.cam.y = 1600;
-  game.storm = { cx: 1600, cy: 1600, radius: 2350, state: 'wait', timer: 30, dps: 1 };
+  game.cam.x = 3000;
+  game.cam.y = 3000;
+  game.storm = { cx: 3000, cy: 3000, radius: 4400, state: 'wait', timer: 30, dps: 1 };
+  refreshMeta();
   requestAnimationFrame(frame);
 });

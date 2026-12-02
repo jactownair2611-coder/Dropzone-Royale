@@ -43,6 +43,46 @@ export const WEAPONS = {
     spread: 0.01, speed: 760, reload: 2.8, auto: false, len: 52, kick: 5,
     pellets: 1, rarityBase: 3, range: 1200, sound: 'rpg', explosive: true, blast: 130,
   },
+  uzi: {
+    id: 'uzi', name: 'Uzi', ammo: 'light', damage: 10, rpm: 900, mag: 25,
+    spread: 0.082, speed: 1700, reload: 1.45, auto: true, len: 28, kick: 0.7,
+    pellets: 1, rarityBase: 0, range: 480, sound: 'smg',
+  },
+  burst: {
+    id: 'burst', name: 'Burst Rifle', ammo: 'heavy', damage: 24, rpm: 420, mag: 30,
+    spread: 0.026, speed: 2400, reload: 2.1, auto: true, len: 46, kick: 1.1,
+    pellets: 1, rarityBase: 1, range: 880, sound: 'ar', burst: 3,
+  },
+  dmr: {
+    id: 'dmr', name: 'Marksman', ammo: 'heavy', damage: 46, rpm: 170, mag: 10,
+    spread: 0.012, speed: 2900, reload: 2.2, auto: false, len: 54, kick: 2.6,
+    pellets: 1, rarityBase: 1, range: 1250, sound: 'sniper',
+  },
+  lmg: {
+    id: 'lmg', name: 'LMG', ammo: 'heavy', damage: 19, rpm: 600, mag: 75,
+    spread: 0.075, speed: 2200, reload: 4.2, auto: true, len: 56, kick: 2,
+    pellets: 1, rarityBase: 2, range: 900, sound: 'ar',
+  },
+  deagle: {
+    id: 'deagle', name: 'Hand Cannon', ammo: 'heavy', damage: 52, rpm: 160, mag: 7,
+    spread: 0.018, speed: 2000, reload: 1.9, auto: false, len: 30, kick: 3,
+    pellets: 1, rarityBase: 1, range: 720, sound: 'pistol',
+  },
+  tactical: {
+    id: 'tactical', name: 'Tactical Shotgun', ammo: 'shells', damage: 9, rpm: 110, mag: 8,
+    spread: 0.15, speed: 1500, reload: 2.4, auto: false, len: 42, kick: 2.8,
+    pellets: 6, rarityBase: 1, range: 340, sound: 'shotgun',
+  },
+  minigun: {
+    id: 'minigun', name: 'Minigun', ammo: 'heavy', damage: 14, rpm: 1100, mag: 120,
+    spread: 0.095, speed: 1800, reload: 5.5, auto: true, len: 60, kick: 1.6,
+    pellets: 1, rarityBase: 3, range: 820, sound: 'smg',
+  },
+  launcher: {
+    id: 'launcher', name: 'Grenade Launcher', ammo: 'rockets', damage: 85, rpm: 45, mag: 4,
+    spread: 0.02, speed: 820, reload: 3.0, auto: false, len: 46, kick: 3.6,
+    pellets: 1, rarityBase: 3, range: 1000, sound: 'rpg', explosive: true, blast: 110,
+  },
 };
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
@@ -115,6 +155,52 @@ export function drawGun(ctx, w, scale = 1, flash = 0) {
     body(6, -8, 14, 5, rar.color);
     body(-12, -4, 12, 8, metal);
     body(14, -6, 4, 2, dark);
+  } else if (d.id === 'uzi') {
+    body(0, -4, 20, 8, metal);
+    body(18, -2, 8, 4, dark);
+    body(4, 2, 6, 10, dark);
+    body(-8, -3, 8, 6, rar.color);
+    body(6, -7, 3, 3, dark);
+  } else if (d.id === 'burst') {
+    body(0, -4, 28, 8, metal);
+    body(26, -2, 17, 4, dark);
+    body(6, -8, 12, 4, rar.color);
+    body(10, 3, 6, 11, dark);
+    body(-10, -4, 11, 8, wood);
+  } else if (d.id === 'dmr') {
+    body(0, -3.5, 34, 7, wood);
+    body(32, -1.5, 24, 3, metal);
+    body(8, -9, 15, 5, rar.color);
+    body(-12, -4, 12, 8, dark);
+    body(2, 3, 7, 9, dark);
+  } else if (d.id === 'lmg') {
+    body(0, -5, 34, 10, metal);
+    body(32, -3, 22, 6, dark);
+    body(4, 4, 12, 12, dark);
+    body(-12, -5, 12, 10, rar.color);
+    body(16, -9, 14, 4, dark);
+  } else if (d.id === 'deagle') {
+    body(0, -3, 20, 7, metal);
+    body(2, -6, 12, 3, dark);
+    body(-2, 2, 7, 9, dark);
+    body(-2, -3.5, 4, 6, rar.color);
+  } else if (d.id === 'tactical') {
+    body(0, -4, 28, 9, '#3f4a5c');
+    body(26, -3, 18, 6, dark);
+    body(8, 3, 8, 11, dark);
+    body(-10, -4, 10, 8, rar.color);
+  } else if (d.id === 'minigun') {
+    body(0, -7, 34, 14, metal);
+    body(32, -8, 26, 4, dark);
+    body(32, -2, 26, 4, dark);
+    body(32, 4, 26, 4, dark);
+    body(-10, -8, 12, 16, rar.color);
+    body(8, 5, 8, 10, dark);
+  } else if (d.id === 'launcher') {
+    body(0, -6, 34, 12, '#5d6b3f');
+    body(32, -7, 10, 14, dark);
+    body(6, -10, 14, 5, rar.color);
+    body(-8, -5, 10, 10, dark);
   } else if (d.id === 'rpg') {
     body(0, -6, 46, 12, '#5d6b3f');
     body(40, -7, 6, 14, dark);

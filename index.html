@@ -25,6 +25,12 @@
   </div>
 
   <div class="kills-pill" id="killsPill">Kills <b id="killCount">0</b></div>
+  <div class="mates" id="matesPanel"></div>
+  <div class="down-banner hidden" id="downBanner">
+    <b>Knocked down</b>
+    <span id="downSub">A teammate can revive you</span>
+    <i><span id="downFill"></span></i>
+  </div>
 
   <div class="killfeed" id="killfeed"></div>
 
@@ -50,7 +56,7 @@
   </div>
 
   <div class="drop-hint" id="dropHint">Press <b>SPACE</b> to jump</div>
-  <div class="prompt hidden" id="prompt"><b>E</b> <span id="promptText">Open chest</span></div>
+  <div class="prompt hidden" id="prompt"><b>E</b> <span id="promptText">Open chest</span><i class="prompt-bar"><span id="promptFill"></span></i></div>
   <div class="toast" id="toast"></div>
   <div class="crosshair" id="crosshair"></div>
 
@@ -62,32 +68,102 @@
 </div>
 
 <div id="menu" class="screen">
-  <div class="menu-card">
-    <div class="logo-mark" aria-hidden="true">
-      <svg viewBox="0 0 64 64" width="72" height="72"><circle cx="32" cy="32" r="30" fill="#ffd23f"/><circle cx="32" cy="32" r="24" fill="#ff7a3d"/><circle cx="32" cy="32" r="17" fill="#fff3d2"/><circle cx="32" cy="32" r="9" fill="#3b2f57"/></svg>
+  <div class="menu-shell">
+    <div class="menu-main">
+      <div class="brand">
+        <div class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="62" height="62"><circle cx="32" cy="32" r="30" fill="#ffd23f"/><circle cx="32" cy="32" r="24" fill="#ff7a3d"/><circle cx="32" cy="32" r="17" fill="#fff3d2"/><circle cx="32" cy="32" r="9" fill="#3b2f57"/></svg>
+        </div>
+        <div>
+          <h1>Dropzone<span>Royale</span></h1>
+          <p class="tagline">40 drop. One leaves. Loot fast, fight smart.</p>
+        </div>
+      </div>
+
+      <div class="mode-label">Choose mode</div>
+      <div class="mode-row" id="modeRow">
+        <button class="mode-card active" data-mode="solo">
+          <span class="mode-name">Solo</span>
+          <span class="mode-sub">40 players, no help</span>
+          <span class="mode-tag">Knockouts off</span>
+        </button>
+        <button class="mode-card" data-mode="duo">
+          <span class="mode-name">Duo</span>
+          <span class="mode-sub">You + 1 ally bot</span>
+          <span class="mode-tag">Revives on</span>
+        </button>
+        <button class="mode-card" data-mode="squad">
+          <span class="mode-name">Squad</span>
+          <span class="mode-sub">You + 3 ally bots</span>
+          <span class="mode-tag">Revives on</span>
+        </button>
+      </div>
+
+      <div class="menu-actions">
+        <button id="playBtn" class="primary big">Deploy</button>
+        <button id="howBtn" class="ghost">How to play</button>
+      </div>
+
+      <div class="menu-stats">
+        <div><b id="menuBots">39</b><span>rivals</span></div>
+        <div><b>14</b><span>weapons</span></div>
+        <div><b>9</b><span>landmarks</span></div>
+        <div><b>30</b><span>pass tiers</span></div>
+      </div>
     </div>
-    <h1>Dropzone<span>Royale</span></h1>
-    <p class="tagline">40 drop. One leaves. Loot fast, fight smart.</p>
-    <div class="menu-actions">
-      <button id="playBtn" class="primary">Play</button>
-      <button id="howBtn" class="ghost">How to play</button>
-    </div>
-    <div class="menu-stats">
-      <div><b id="menuBots">39</b><span>bots</span></div>
-      <div><b>4</b><span>rarity tiers</span></div>
-      <div><b>6</b><span>gun types</span></div>
-    </div>
-    <div class="menu-foot">Original browser battle royale, not affiliated with any other game.</div>
+
+    <aside class="menu-side">
+      <div class="wallet">
+        <span class="coin" aria-hidden="true"></span>
+        <b id="coinCount">0</b>
+        <span class="wallet-label">coins</span>
+      </div>
+      <div class="pass-mini">
+        <div class="pass-mini-top"><span>Tier <b id="tierNum">1</b></span><span id="passPct">0%</span></div>
+        <i class="track"><span id="menuPassFill"></span></i>
+        <div class="pass-mini-xp"><span id="passXp">0 / 900 xp</span></div>
+        <button id="passBtn" class="ghost small">Battle pass</button>
+      </div>
+      <div class="career">
+        <div><b id="careerMatches">0</b><span>matches</span></div>
+        <div><b id="careerWins">0</b><span>wins</span></div>
+        <div><b id="careerKills">0</b><span>kills</span></div>
+        <div><b id="careerBest">-</b><span>best place</span></div>
+      </div>
+    </aside>
   </div>
+
   <div class="how-card hidden" id="howCard">
     <h2>How to play</h2>
     <ul>
-      <li><b>Drop</b> — the battle bus crosses the island. Press <b>Space</b> to jump, steer your parachute with <b>WASD</b>.</li>
+      <li><b>Drop</b> — the battle bus crosses the island. Press <b>Space</b> to jump, steer with <b>WASD</b>.</li>
       <li><b>Loot</b> — walk over weapons and ammo, press <b>E</b> on chests. Rarer colors hit harder.</li>
       <li><b>Fight</b> — mouse aim, click to shoot, <b>R</b> reload, <b>1</b>/<b>2</b> swap guns.</li>
-      <li><b>Survive</b> — heal with <b>H</b> bandage, <b>J</b> shield potion, <b>K</b> medkit. Stay inside the storm circle.</li>
+      <li><b>Revive</b> — in Duo and Squad, going down leaves you crawling. Hold <b>E</b> near a downed ally for 3.6 s.</li>
+      <li><b>Survive</b> — heal with <b>H</b>, <b>J</b>, <b>K</b>. Stay inside the storm circle.</li>
     </ul>
     <button id="howClose" class="primary">Got it</button>
+  </div>
+
+  <div class="menu-foot">Original browser battle royale, not affiliated with any other game.</div>
+</div>
+
+<div id="passScreen" class="screen hidden">
+  <div class="pass-card">
+    <header class="pass-head">
+      <div>
+        <h2>Battle Pass</h2>
+        <p>Tier <b id="passTier">1</b> · <span id="passXpBig">0 / 900 xp</span></p>
+      </div>
+      <div class="pass-head-right">
+        <span class="coin" aria-hidden="true"></span><b id="passCoins">0</b>
+        <button id="passClose" class="ghost small">Close</button>
+      </div>
+    </header>
+    <div class="pass-bar"><span id="passFill"></span></div>
+    <div class="pass-track" id="passTrack"></div>
+    <h3 class="locker-title">Locker</h3>
+    <div class="locker" id="locker"></div>
   </div>
 </div>
 
@@ -106,7 +182,15 @@
       <div><b id="endPlace">#1</b><span>placement</span></div>
       <div><b id="endDamage">0</b><span>damage</span></div>
     </div>
-    <button id="againBtn" class="primary">Play again</button>
+    <div class="end-rewards">
+      <div><span class="coin" aria-hidden="true"></span><b id="endCoins">0</b><span>coins</span></div>
+      <div><b id="endXp">0</b><span>xp</span></div>
+      <div class="hidden" id="tierUp">Tier up</div>
+    </div>
+    <div class="menu-actions">
+      <button id="againBtn" class="primary">Play again</button>
+      <button id="endMenuBtn" class="ghost">Main menu</button>
+    </div>
   </div>
 </div>
 

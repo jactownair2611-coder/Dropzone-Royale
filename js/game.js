@@ -4,20 +4,36 @@ import {
 import { World } from './world.js';
 import { Actor, BOT_NAMES } from './actors.js';
 import { updateBot } from './bots.js';
-import { makeWeapon, rollRarity, WEAPONS, WEAPON_IDS, RARITIES, AMMO, weaponLabel, weaponDamage } from './weapons.js';
+import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
 
 const STORM_PHASES = [
-  { wait: 50, shrink: 30, radius: 1240, dps: 1 },
-  { wait: 26, shrink: 24, radius: 840, dps: 2 },
-  { wait: 22, shrink: 20, radius: 540, dps: 4 },
-  { wait: 20, shrink: 16, radius: 320, dps: 7 },
-  { wait: 18, shrink: 14, radius: 160, dps: 10 },
-  { wait: 15, shrink: 12, radius: 50, dps: 14 },
+  { wait: 42, shrink: 26, radius: 2600, dps: 1 },
+  { wait: 28, shrink: 22, radius: 1850, dps: 2 },
+  { wait: 24, shrink: 18, radius: 1250, dps: 4 },
+  { wait: 20, shrink: 16, radius: 820, dps: 6 },
+  { wait: 18, shrink: 14, radius: 500, dps: 9 },
+  { wait: 16, shrink: 12, radius: 270, dps: 12 },
+  { wait: 14, shrink: 10, radius: 120, dps: 16 },
+  { wait: 12, shrink: 10, radius: 45, dps: 20 },
+];
+
+export const MODES = {
+  solo: { id: 'solo', name: 'Solo', teamSize: 1, blurb: '40 players, no help' },
+  duo: { id: 'duo', name: 'Duo', teamSize: 2, blurb: 'You and one ally bot' },
+  squad: { id: 'squad', name: 'Squad', teamSize: 4, blurb: 'You and three ally bots' },
+};
+
+export const TEAM_COLORS = [
+  '#ffd23f', '#4cc9f0', '#7bc950', '#ff7a3d', '#b26bff',
+  '#ff5d8f', '#2ec4b6', '#ffb830', '#8ed1ff', '#a7b0bf',
 ];
 
 const LOOT_BY_WEAPON = {
-  pistol: 22, smg: 22, ar: 20, shotgun: 18, sniper: 9, rpg: 6,
+  pistol: 16, smg: 16, uzi: 13, ar: 15, burst: 11, dmr: 8, lmg: 6,
+  shotgun: 12, tactical: 8, sniper: 6, deagle: 6, minigun: 2, rpg: 3, launcher: 3,
 };
+
+export const REVIVE_TIME = 3.6;
 
 export class Game {
   constructor(sfx) {
@@ -36,17 +52,23 @@ export class Game {
     this.won = false;
     this.playerDead = false;
     this.spectate = null;
+    this.mode = 'solo';
     this.cam = { x: 0, y: 0, shake: 0, zoom: 1 };
     this.crosshairPulse = 0;
-    this.lastHudTick = 0;
-    this.bus = { x: 0, y: 0, angle: 0, t: 0, dur: 40, speed: 130, path: null };
-    this.storm = { cx: 1600, cy: 1600, radius: 2350, target: 2350, phase: -1, state: 'wait', timer: 26, dps: 1, tx: 1600, ty: 1600, r0: 1750 };
+    this.bus = { x: 0, y: 0, angle: 0, t: 0, dur: 55, path: null };
+    this.storm = { cx: 3000, cy: 3000, radius: 3400, phase: -1, state: 'wait', timer: 42, dps: 1, tx: 3000, ty: 3000, r0: 3400 };
     this.zoneTicks = 0;
-    this.botCount = 39;
+    this.toastT = 0;
+    this.toastText = '';
+    this.result = null;
+    this.teams = [];
+    this.reviveHint = null;
   }
 
-  newMatch(botCount = 39) {
-    this.botCount = botCount;
+  newMatch(mode = 'solo', presetSkin = null) {
+    this.mode = mode;
+    const modeDef = MODES[mode] || MODES.solo;
+    const teamSize = modeDef.teamSize;
     this.world = new World();
     this.time = 0;
     this.over = false;
@@ -60,122 +82,136 @@ export class Game {
     this.damageNums = [];
     this.killfeed = [];
     this.actors = [];
+    this.result = null;
+    this.reviveHint = null;
     this.cam.shake = 0;
     this.cam.zoom = 1;
 
     const S = this.world.size;
-    // The bus always crosses the whole island from one edge to the other.
     const horiz = Math.random() < 0.5;
-    const off = 150;
+    const off = 180;
     let path;
     if (horiz) {
-      const y = rand(S * 0.82, S * 0.18);
-      path = { sx: -off, sy: y, ex: S + off, ey: clamp(y + rand(420, -420), 200, S - 200), angle: 0 };
+      const y = rand(S * 0.88, S * 0.12);
+      path = { sx: -off, sy: y, ex: S + off, ey: clamp(y + rand(900, -900), 300, S - 300) };
     } else {
-      const x = rand(S * 0.82, S * 0.18);
-      path = { sx: x, sy: -off, ex: clamp(x + rand(420, -420), 200, S - 200), ey: S + off, angle: Math.PI / 2 };
+      const x = rand(S * 0.88, S * 0.12);
+      path = { sx: x, sy: -off, ex: clamp(x + rand(900, -900), 300, S - 300), ey: S + off };
     }
     path.angle = angleTo(path.sx, path.sy, path.ex, path.ey);
     this.bus.path = path;
     this.bus.angle = path.angle;
     this.bus.t = 0;
-    this.bus.dur = 42;
-    this.bus.x = this.bus.path.sx;
-    this.bus.y = this.bus.path.sy;
+    this.bus.dur = 55;
+    this.bus.x = path.sx;
+    this.bus.y = path.sy;
+
+    const totalPlayers = 40;
+    const teamCount = Math.ceil(totalPlayers / teamSize);
+    const teamOf = (i) => Math.floor(i / teamSize);
 
     // Player.
-    const p = new Actor({ id: 0, name: 'You', isBot: false, x: this.bus.x, y: this.bus.y });
+    const p = new Actor({
+      id: 0, name: 'You', isBot: false, x: this.bus.x, y: this.bus.y,
+      team: 0, preset: presetSkin,
+    });
     this.player = p;
     this.actors.push(p);
 
-    // Bots.
+    // Allies fill the rest of the player's team, then enemy teams.
+    let idx = 1;
     const used = new Set();
-    const busDur = this.bus.dur;
-    for (let i = 0; i < botCount; i++) {
+    const nameFor = () => {
       let name = pick(BOT_NAMES);
       let guard = 0;
-      while (used.has(name) && guard++ < 40) name = pick(BOT_NAMES) + randInt(2, 99);
+      while (used.has(name) && guard++ < 60) name = pick(BOT_NAMES) + randInt(2, 99);
       used.add(name);
-      const jt = rand(busDur - 6, 3);
-      const b = new Actor({
-        id: i + 1, name, isBot: true,
-        x: this.bus.path.sx, y: this.bus.path.sy,
-      });
+      return name;
+    };
+    const spawnBot = (team, ally) => {
+      const jt = rand(this.bus.dur - 15, 3);
+      const b = new Actor({ id: idx++, name: nameFor(), isBot: true, isAlly: ally, team, x: this.bus.x, y: this.bus.y });
       b.jumpAt = jt;
-      b.landX = clamp(this.bus.path.sx + (this.bus.path.ex - this.bus.path.sx) * (jt / this.bus.dur) + rand(600, -600), 150, S - 150);
-      b.landY = clamp(this.bus.path.sy + (this.bus.path.ey - this.bus.path.sy) * (jt / this.bus.dur) + rand(600, -600), 150, S - 150);
+      const jx = path.sx + (path.ex - path.sx) * (jt / this.bus.dur);
+      const jy = path.sy + (path.ey - path.sy) * (jt / this.bus.dur);
+      // Most bots drop into a landmark; the rest scatter so the map still feels open.
+      if (Math.random() < 0.45) {
+        let poi = this.world.pois[0], bestD = Infinity;
+        for (const q of this.world.pois) {
+          const d = dist(jx, jy, q.x, q.y);
+          if (d < bestD) { bestD = d; poi = q; }
+        }
+        b.landX = clamp(poi.x + rand(poi.spread ?? 300, -(poi.spread ?? 300)), 250, S - 250);
+        b.landY = clamp(poi.y + rand(poi.spread ?? 300, -(poi.spread ?? 300)), 250, S - 250);
+      } else {
+        b.landX = clamp(jx + rand(900, -900), 250, S - 250);
+        b.landY = clamp(jy + rand(900, -900), 250, S - 250);
+      }
+      if (ally) {
+        b.landX = clamp(this.player.landX || b.landX, 300, S - 300);
+        b.landY = clamp(this.player.landY || b.landY, 300, S - 300);
+      }
       b.thinkT = rand(0.5);
       b.strafeDir = Math.random() < 0.5 ? 1 : -1;
       b.goalT = rand(4);
       this.actors.push(b);
-    }
-
-    // Storm starts centred on the island.
-    this.storm = {
-      cx: S / 2, cy: S / 2, radius: 2350, target: 2350, phase: -1,
-      state: 'wait', timer: STORM_PHASES[0].wait, dps: 1,
-      tx: S / 2, ty: S / 2, r0: 2350,
+      return b;
     };
+    for (let i = 1; i < teamSize; i++) spawnBot(0, true);
+    for (let t = 1; t < teamCount; t++) {
+      for (let m = 0; m < teamSize; m++) spawnBot(t, false);
+    }
+    this.teams = teamCount;
 
+    this.storm = {
+      cx: S / 2, cy: S / 2, radius: 3400, phase: -1, state: 'wait',
+      timer: STORM_PHASES[0].wait, dps: 1, tx: S / 2, ty: S / 2, r0: 3400,
+    };
     this.cam.x = this.bus.x;
     this.cam.y = this.bus.y;
-
     this.spawnLoot();
   }
 
   spawnLoot() {
     const world = this.world;
-    const spots = world.lootSpots.slice();
-    for (const spot of spots) {
-      if (Math.random() < 0.34) continue;
+    for (const spot of world.lootSpots) {
+      if (Math.random() < 0.18) continue;
       const r = Math.random();
-      const rarity = rollRarity(0, spot.indoor ? 0.05 : 0);
-      if (r < 0.62) {
-        const id = weightedWeapon();
-        this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(id, rarity), bob: rand(TAU) });
+      const rarity = rollRarity(0, spot.indoor ? 0.06 : 0);
+      if (r < 0.6) {
+        this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), rarity), bob: rand(TAU) });
       } else if (r < 0.84) {
-        const type = pick(['light', 'heavy', 'heavy', 'shells']);
-        const amount = type === 'shells' ? randInt(8, 16) : type === 'heavy' ? randInt(20, 36) : randInt(24, 42);
+        const type = pick(['light', 'light', 'heavy', 'heavy', 'shells']);
+        const amount = type === 'shells' ? randInt(8, 16) : type === 'heavy' ? randInt(24, 42) : randInt(26, 46);
         this.items.push({ kind: 'ammo', x: spot.x, y: spot.y, ammo: type, amount, bob: rand(TAU) });
-      } else if (r < 0.93) {
+      } else if (r < 0.94) {
         this.items.push({ kind: 'heal', x: spot.x, y: spot.y, heal: pick(['bandage', 'bandage', 'potion', 'medkit']), bob: rand(TAU) });
       } else {
         this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), 3), bob: rand(TAU) });
       }
     }
-
     for (const c of world.chestSpots) {
-      if (Math.random() < 0.72) this.chests.push({ x: c.x, y: c.y, opened: false, bob: rand(TAU) });
+      if (Math.random() < 0.75) this.chests.push({ x: c.x, y: c.y, opened: false, bob: rand(TAU) });
     }
-
-    // Guaranteed starter loot near each town so drops are not empty.
     for (const poi of world.pois) {
-      for (let i = 0; i < 4; i++) {
-        const a = rand(TAU), r = rand(poi.r * 0.7, 40);
-        const x = clamp(poi.x + Math.cos(a) * r, 100, world.size - 100);
-        const y = clamp(poi.y + Math.sin(a) * r, 100, world.size - 100);
-        this.items.push({ kind: 'weapon', x, y, weap: makeWeapon(weightedWeapon(), rollRarity(0, 0.15)), bob: rand(TAU) });
+      for (let i = 0; i < 5; i++) {
+        const a = rand(TAU), r = rand(poi.r * 0.7, 50);
+        const x = clamp(poi.x + Math.cos(a) * r, 140, world.size - 140);
+        const y = clamp(poi.y + Math.sin(a) * r, 140, world.size - 140);
+        this.items.push({ kind: 'weapon', x, y, weap: makeWeapon(weightedWeapon(), rollRarity(0, 0.18)), bob: rand(TAU) });
       }
     }
-  }
-
-  startDrop() {
-    this.bus.t = 0;
   }
 
   dropFromBus(actor) {
     if (actor.state !== 'bus') return;
     actor.state = 'fall';
-    actor.alt = 400;
-    actor.x = this.bus.x + rand(20, -20);
-    actor.y = this.bus.y + rand(20, -20);
-    if (actor.isBot) {
-      actor.landX = actor.landX ?? actor.x;
-      actor.landY = actor.landY ?? actor.y;
-    } else {
-      actor.landX = actor.x;
-      actor.landY = actor.y;
-    }
+    actor.alt = 460;
+    actor.x = this.bus.x + rand(26, -26);
+    actor.y = this.bus.y + rand(26, -26);
+    actor.landX = actor.landX || actor.x;
+    actor.landY = actor.landY || actor.y;
+    if (!actor.isBot) { actor.landX = actor.x; actor.landY = actor.y; }
   }
 
   spawnBullet(opts) {
@@ -187,27 +223,17 @@ export class Game {
       damage: opts.damage,
       owner: opts.owner,
       life: (opts.range || 900) / opts.speed,
-      maxLife: (opts.range || 900) / opts.speed,
       weapon: opts.weapon,
       explosive: !!opts.explosive,
       blast: opts.blast || 0,
       dead: false,
-      trail: opts.explosive ? 'rocket' : opts.weapon?.id === 'sniper' ? 'sniper' : 'bullet',
+      trail: opts.explosive ? 'rocket' : opts.weapon?.id === 'sniper' || opts.weapon?.id === 'dmr' ? 'sniper' : 'bullet',
     });
   }
 
-  shake(n) {
-    this.cam.shake = Math.min(18, this.cam.shake + n);
-  }
-
-  crosshairKick(k) {
-    this.crosshairPulse = Math.min(18, this.crosshairPulse + k * 2);
-  }
-
-  toast(text) {
-    this.toastText = text;
-    this.toastT = 1.8;
-  }
+  shake(n) { this.cam.shake = Math.min(18, this.cam.shake + n); }
+  crosshairKick(k) { this.crosshairPulse = Math.min(18, this.crosshairPulse + k * 2); }
+  toast(text) { this.toastText = text; this.toastT = 1.8; }
 
   damageNumber(x, y, n, mine) {
     this.damageNums.push({ x: x + rand(14, -14), y: y - 18, vy: -46, life: 0.85, text: String(n), mine });
@@ -228,39 +254,44 @@ export class Game {
     this.particles.push({ x, y, vx: 0, vy: 0, life: 0.3, maxLife: 0.3, color, size: r, kind: 'ring' });
   }
 
+  matesOf(actor) {
+    return this.actors.filter((a) => a !== actor && a.team === actor.team && a.alive);
+  }
+
+  teamHasStanding(team) {
+    return this.actors.some((a) => a.team === team && a.alive && !a.downed);
+  }
+
+  aliveTeams() {
+    const teams = new Set();
+    for (const a of this.actors) if (a.alive) teams.add(a.team);
+    return teams.size;
+  }
+
   update(dt) {
     this.time += dt;
-    if (this.over) {
-      this.updateEffects(dt);
-      return;
-    }
+    if (this.over) { this.updateEffects(dt); return; }
 
-    // Bus ride.
     if (this.bus.t < this.bus.dur) {
       this.bus.t += dt;
       const f = clamp(this.bus.t / this.bus.dur, 0, 1);
       const p = this.bus.path;
       this.bus.x = lerp(p.sx, p.ex, f);
       this.bus.y = lerp(p.sy, p.ey, f);
-      if (this.player.state === 'bus') {
-        this.player.x = this.bus.x;
-        this.player.y = this.bus.y;
-      }
+      if (this.player.state === 'bus') { this.player.x = this.bus.x; this.player.y = this.bus.y; }
     } else if (this.player.state === 'bus') {
       this.dropFromBus(this.player);
     }
 
-    // Actors.
     for (const a of this.actors) {
       if (!a.alive) continue;
       if (a.state === 'bus') {
-        a.x = this.bus.x;
-        a.y = this.bus.y;
+        a.x = this.bus.x; a.y = this.bus.y;
         if (a.isBot) updateBot(a, this, dt);
         continue;
       }
       if (a.state === 'fall') {
-        a.alt -= (a.alt > 120 ? 150 : 95) * dt;
+        a.alt -= (a.alt > 140 ? 165 : 105) * dt;
         if (a.alt <= 0) {
           a.alt = 0;
           a.state = 'ground';
@@ -270,21 +301,21 @@ export class Game {
         if (a.isBot) updateBot(a, this, dt);
         continue;
       }
-      if (a.isBot) {
-        updateBot(a, this, dt);
-      } else {
-        a.updateTimers(dt, this);
+      if (a.isBot) updateBot(a, this, dt);
+      else a.updateTimers(dt, this);
+
+      if (!a.downed) {
+        this.pickupFor(a);
+        this.openChestFor(a);
       }
-      this.pickupFor(a);
-      this.openChestFor(a);
       a.walk += Math.hypot(a.vx, a.vy) * dt * 0.035;
     }
+    this.items = this.items.filter((i) => !i.taken);
 
     this.updateBullets(dt);
     this.updateStorm(dt);
     this.updateEffects(dt);
 
-    // Camera target.
     let target = this.player;
     if (!this.player.alive || this.playerDead) {
       if (!this.spectate || !this.spectate.alive) this.spectate = this.pickSpectate();
@@ -297,25 +328,18 @@ export class Game {
     this.cam.y = lerp(this.cam.y || camY, camY, k);
     this.cam.shake *= Math.pow(0.02, dt);
 
-    // End-of-match checks.
-    const alive = this.actors.filter((a) => a.alive).length;
-    if (this.player.alive && alive === 1) {
+    const teamsLeft = this.aliveTeams();
+    if (this.player.alive && teamsLeft === 1) {
       this.over = true;
       this.won = true;
-      this.player.place = 1;
-      this.sfx.win();
+      this.finishMatch(1);
     }
     if (!this.player.alive && !this.playerDead) {
       this.playerDead = true;
-      this.playerDeathT = 1.4;
+      this.playerDeathT = 1.5;
     }
-    if (this.playerDead && this.playerDeathT > 0) {
-      this.playerDeathT -= dt;
-    }
-
-    if (this.toastT > 0) {
-      this.toastT -= dt;
-    }
+    if (this.playerDead && this.playerDeathT > 0) this.playerDeathT -= dt;
+    if (this.toastT > 0) this.toastT -= dt;
     this.crosshairPulse *= Math.pow(0.001, dt);
   }
 
@@ -326,37 +350,30 @@ export class Game {
       b.life -= dt;
       if (b.life <= 0) { b.dead = true; continue; }
       const travel = Math.hypot(b.vx, b.vy) * dt;
-      const steps = Math.max(1, Math.ceil(travel / 18));
+      const steps = Math.max(1, Math.ceil(travel / 20));
       const stepT = dt / steps;
       let hit = null;
       for (let s = 0; s < steps && !hit; s++) {
         const nx = b.x + b.vx * stepT;
         const ny = b.y + b.vy * stepT;
-        if (world.blocksShot(b.x, b.y, nx, ny)) {
-          hit = { x: nx, y: ny, wall: true };
-          break;
-        }
+        if (world.blocksShot(b.x, b.y, nx, ny)) { hit = { x: nx, y: ny, wall: true }; break; }
         for (const a of this.actors) {
           if (a === b.owner || !a.alive || a.state !== 'ground') continue;
-          // distance from segment to actor centre
+          if (a.team === b.owner?.team && b.owner) continue;
           const dx = nx - b.x, dy = ny - b.y;
           const len2 = dx * dx + dy * dy || 1;
           const t = clamp(((a.x - b.x) * dx + (a.y - b.y) * dy) / len2, 0, 1);
           const px = b.x + dx * t, py = b.y + dy * t;
-          if ((a.x - px) ** 2 + (a.y - py) ** 2 <= (a.r + 3) ** 2) {
-            hit = { x: px, y: py, actor: a };
-            break;
-          }
+          if ((a.x - px) ** 2 + (a.y - py) ** 2 <= (a.r + 3) ** 2) { hit = { x: px, y: py, actor: a }; break; }
         }
-        b.x = nx;
-        b.y = ny;
+        b.x = nx; b.y = ny;
       }
       if (hit) {
         b.dead = true;
         if (b.explosive) {
           this.explode(hit.x, hit.y, b.blast, b.damage, b.owner);
         } else if (hit.actor) {
-          const falloff = b.weapon?.id === 'shotgun' ? clamp(1 - dist(b.x, b.y, hit.actor.x, hit.actor.y) / 700, 0.5, 1) : 1;
+          const falloff = b.weapon?.pellets > 1 ? clamp(1 - dist(b.x, b.y, hit.actor.x, hit.actor.y) / 700, 0.5, 1) : 1;
           hit.actor.takeDamage(b.damage * falloff, b.owner, this);
           this.burst(hit.x, hit.y, '#ffd9a0', 5, 150, 0.3, 3);
           if (b.owner === this.player) this.sfx.hit();
@@ -376,6 +393,7 @@ export class Game {
     this.shake(10);
     for (const a of this.actors) {
       if (!a.alive || a.state !== 'ground') continue;
+      if (owner && a.team === owner.team) continue;
       const d = dist(x, y, a.x, a.y);
       if (d < blast) {
         const dmg = damage * (1 - d / blast) * 0.9;
@@ -393,17 +411,16 @@ export class Game {
         s.state = 'shrink';
         s.timer = phase.shrink;
         s.r0 = s.radius;
-        // New centre stays inside the old circle.
         const maxOff = Math.max(0, s.radius - phase.radius);
         const a = rand(TAU);
-        s.tx = clamp(s.cx + Math.cos(a) * rand(maxOff, maxOff * 0.2), 200, this.world.size - 200);
-        s.ty = clamp(s.cy + Math.sin(a) * rand(maxOff, maxOff * 0.2), 200, this.world.size - 200);
+        s.tx = clamp(s.cx + Math.cos(a) * rand(maxOff, maxOff * 0.25), 300, this.world.size - 300);
+        s.ty = clamp(s.cy + Math.sin(a) * rand(maxOff, maxOff * 0.25), 300, this.world.size - 300);
       }
     } else if (s.state === 'shrink' && phase) {
       const k = 1 - clamp(s.timer / phase.shrink, 0, 1);
       s.radius = lerp(s.r0, phase.radius, k);
-      s.cx = lerp(s.cx, s.tx, dt * 1.2);
-      s.cy = lerp(s.cy, s.ty, dt * 1.2);
+      s.cx = lerp(s.cx, s.tx, Math.min(1, dt * 0.9));
+      s.cy = lerp(s.cy, s.ty, Math.min(1, dt * 0.9));
       if (s.timer <= 0) {
         s.phase++;
         s.state = 'wait';
@@ -416,24 +433,25 @@ export class Game {
       }
     }
 
-    // Damage outside.
     this.zoneTicks += dt;
     if (this.zoneTicks >= 0.5) {
       this.zoneTicks = 0;
       for (const a of this.actors) {
         if (!a.alive || a.state !== 'ground') continue;
         if (dist(a.x, a.y, s.cx, s.cy) > s.radius) {
+          if (a.downed) { a.bleed -= s.dps * 0.5; if (a.bleed <= 0) this.eliminate(a, null, 'storm'); continue; }
           a.hp -= s.dps * 0.5;
           a.shield = Math.max(0, a.shield - s.dps * 0.25);
           if (a === this.player) this.shake(2);
           if (a.hp <= 0) {
             a.hp = 0;
-            this.eliminate(a, null, 'storm');
+            this.knockOrEliminate(a, null, 'storm');
           }
         }
       }
     }
-    this.sfx.setStorm(this.player.alive && dist(this.player.x, this.player.y, s.cx, s.cy) > s.radius ? 1 : 0.25);
+    const inStorm = this.player.alive && dist(this.player.x, this.player.y, s.cx, s.cy) > s.radius;
+    this.sfx.setStorm(inStorm ? 1 : 0.25);
   }
 
   updateEffects(dt) {
@@ -447,33 +465,28 @@ export class Game {
       }
     }
     this.particles = this.particles.filter((p) => p.life > 0);
-    for (const d of this.damageNums) {
-      d.life -= dt;
-      d.y += d.vy * dt;
-      d.vy *= 0.94;
-    }
+    for (const d of this.damageNums) { d.life -= dt; d.y += d.vy * dt; d.vy *= 0.94; }
     this.damageNums = this.damageNums.filter((d) => d.life > 0);
     for (const k of this.killfeed) k.life -= dt;
     this.killfeed = this.killfeed.filter((k) => k.life > 0).slice(-5);
   }
 
   pickupFor(a) {
-    if (a.state !== 'ground' || !a.alive) return;
+    if (a.state !== 'ground' || !a.alive || a.downed) return;
     for (const it of this.items) {
       if (it.taken) continue;
-      if (dist(a.x, a.y, it.x, it.y) > (a.isBot ? 30 : 34)) continue;
+      if (dist(a.x, a.y, it.x, it.y) > (a.isBot ? 32 : 36)) continue;
       if (it.kind === 'weapon') {
+        const cur = a.weapon;
+        if (cur && a.isBot && RARITIES[it.weap.rarity].mult <= RARITIES[cur.rarity].mult && a.weapons.indexOf(null) < 0) continue;
         const empty = a.weapons.indexOf(null);
         if (empty < 0) {
-          const cur = a.weapon;
-          if (cur && RARITIES[it.weap.rarity].mult <= RARITIES[cur.rarity].mult && a.isBot) continue;
           a.weapons[a.slot] = it.weap;
-          a.giveAmmo(it.weap.def.ammo, it.weap.def.mag);
         } else {
           a.weapons[empty] = it.weap;
           a.slot = empty;
-          a.giveAmmo(it.weap.def.ammo, it.weap.def.mag);
         }
+        a.giveAmmo(it.weap.def.ammo, it.weap.def.mag * 2);
         it.taken = true;
         if (!a.isBot) { this.sfx.pickup(it.weap.rarity); this.toast(weaponLabel(it.weap)); }
       } else if (it.kind === 'ammo') {
@@ -490,7 +503,6 @@ export class Game {
         }
       }
     }
-    this.items = this.items.filter((i) => !i.taken);
   }
 
   nearestChest(x, y, maxD) {
@@ -504,10 +516,9 @@ export class Game {
   }
 
   openChestFor(a) {
-    if (a.state !== 'ground' || !a.alive) return;
-    const c = this.nearestChest(a.x, a.y, 44);
+    if (a.state !== 'ground' || !a.alive || a.downed || !a.isBot) return;
+    const c = this.nearestChest(a.x, a.y, 46);
     if (!c) return;
-    if (!a.isBot) return; // the player opens chests with E
     this.openChest(c, a);
   }
 
@@ -515,56 +526,136 @@ export class Game {
     if (c.opened) return;
     c.opened = true;
     this.sfx.chest();
-    const n = 3;
-    for (let i = 0; i < n; i++) {
-      const ang = (i / n) * TAU + rand(0.6);
-      const x = c.x + Math.cos(ang) * 40;
-      const y = c.y + Math.sin(ang) * 40;
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * TAU + rand(0.6);
+      const x = c.x + Math.cos(ang) * 44;
+      const y = c.y + Math.sin(ang) * 44;
       const r = Math.random();
-      if (r < 0.55) {
+      if (r < 0.58) {
         this.items.push({ kind: 'weapon', x, y, weap: makeWeapon(weightedWeapon(), rollRarity(1, 0.25)), bob: rand(TAU) });
-      } else if (r < 0.8) {
+      } else if (r < 0.82) {
         this.items.push({ kind: 'heal', x, y, heal: pick(['potion', 'medkit', 'potion']), bob: rand(TAU) });
       } else {
         const type = pick(['heavy', 'light', 'shells', 'rockets']);
-        this.items.push({ kind: 'ammo', x, y, ammo: type, amount: type === 'rockets' ? 2 : type === 'shells' ? 12 : 34, bob: rand(TAU) });
+        this.items.push({ kind: 'ammo', x, y, ammo: type, amount: type === 'rockets' ? 2 : type === 'shells' ? 12 : 36, bob: rand(TAU) });
       }
     }
     this.burst(c.x, c.y, '#ffd23f', 14, 210, 0.5, 4);
     if (a === this.player) this.toast('Chest opened');
   }
 
+  knockOrEliminate(victim, from, cause = 'shot') {
+    if (!victim.alive) return;
+    const mates = this.matesOf(victim);
+    const canBeSaved = this.mode !== 'solo' && mates.some((m) => !m.downed);
+    if (!canBeSaved) {
+      this.eliminate(victim, from, cause);
+      return;
+    }
+    victim.downed = true;
+    victim.bleed = 45;
+    victim.hp = 0;
+    victim.healT = 0;
+    victim.reloadT = 0;
+    victim.reviveT = 0;
+    victim.speedNow = 62;
+    this.burst(victim.x, victim.y, '#4cc9f0', 14, 220, 0.5, 4);
+    this.killfeed.push({
+      killer: from ? from.name : 'Storm', victim: victim.name, life: 5,
+      mine: from === this.player || victim === this.player, knock: true,
+    });
+    if (victim === this.player) {
+      this.sfx.hit();
+      this.toast('Knocked down. A teammate can revive you');
+      this.shake(10);
+    } else if (from === this.player) {
+      this.toast(`Knocked down ${victim.name}`);
+      this.sfx.hit();
+    }
+  }
+
+  tryRevive(reviver, dt, target = reviver.reviving) {
+    if (!target || !target.downed || !target.alive) { reviver.reviveT = 0; reviver.reviving = null; return false; }
+    if (dist(reviver.x, reviver.y, target.x, target.y) > 64 || reviver.downed) {
+      reviver.reviveT = 0; reviver.reviving = null; return false;
+    }
+    reviver.reviving = target;
+    reviver.reviveT += dt;
+    if (reviver.reviveT >= REVIVE_TIME) {
+      target.downed = false;
+      target.hp = 50;
+      target.shield = 0;
+      target.bleed = 0;
+      target.reviveT = 0;
+      target.lastAttacker = null;
+      reviver.reviveT = 0;
+      reviver.reviving = null;
+      this.burst(target.x, target.y, '#3ddc84', 16, 200, 0.5, 4);
+      if (target === this.player || reviver === this.player) this.sfx.heal();
+      if (reviver === this.player) { this.toast(`Revived ${target.name}`); reviver.revives = (reviver.revives || 0) + 1; }
+      if (target === this.player) this.toast('Back on your feet');
+      return true;
+    }
+    return false;
+  }
+
+  eliminationsInTeam(team) {
+    return this.actors.filter((a) => a.team === team && a.alive).length;
+  }
+
   eliminate(victim, killer, cause = 'shot') {
     if (!victim.alive) return;
     victim.alive = false;
     victim.state = 'dead';
-    const aliveBefore = this.actors.filter((a) => a.alive).length + 1;
-    victim.place = aliveBefore;
+    victim.downed = false;
+    victim.bleed = 0;
     this.burst(victim.x, victim.y, '#ff4d6d', 18, 260, 0.6, 5);
     this.ring(victim.x, victim.y, '#ffd23f', 34);
-    if (killer && killer !== victim) killer.kills++;
-    if (victim === this.player) {
-      this.sfx.lose();
-      this.shake(14);
-    } else if (killer === this.player) {
-      this.sfx.kill();
-      this.toast(`Eliminated ${victim.name}`);
-    }
+    if (killer && killer !== victim && killer.team !== victim.team) killer.kills++;
+    if (victim === this.player) { this.sfx.lose(); this.shake(14); }
+    else if (killer === this.player) { this.sfx.kill(); this.toast(`Eliminated ${victim.name}`); }
 
-    // Drop the kit on the floor.
     for (const w of victim.weapons) {
       if (!w) continue;
-      this.items.push({ kind: 'weapon', x: victim.x + rand(26, -26), y: victim.y + rand(26, -26), weap: w, bob: rand(TAU) });
+      this.items.push({ kind: 'weapon', x: victim.x + rand(28, -28), y: victim.y + rand(28, -28), weap: w, bob: rand(TAU) });
     }
-    const ammoType = pick(['light', 'heavy', 'shells']);
-    this.items.push({ kind: 'ammo', x: victim.x, y: victim.y + 20, ammo: ammoType, amount: 30, bob: rand(TAU) });
-    if (victim.heals.potion > 0) this.items.push({ kind: 'heal', x: victim.x + 22, y: victim.y, heal: 'potion', bob: rand(TAU) });
+    this.items.push({ kind: 'ammo', x: victim.x, y: victim.y + 22, ammo: pick(['light', 'heavy', 'shells']), amount: 30, bob: rand(TAU) });
+    if (victim.heals.potion > 0) this.items.push({ kind: 'heal', x: victim.x + 24, y: victim.y, heal: 'potion', bob: rand(TAU) });
 
-    const causeText = cause === 'storm' ? 'the storm' : killer ? killer.name : 'the storm';
-    this.killfeed.push({ killer: killer ? killer.name : 'Storm', victim: victim.name, life: 6, mine: killer === this.player || victim === this.player });
+    const causeText = cause === 'storm' ? 'the storm' : cause === 'bleed' ? 'bleeding out' : killer ? killer.name : 'the storm';
+    this.killfeed.push({ killer: killer ? killer.name : 'Storm', victim: victim.name, life: 6, mine: killer === this.player || victim === this.player, cause: causeText });
     if (victim === this.player) {
       this.spectate = killer && killer.alive ? killer : this.pickSpectate();
+      if (!victim.place) victim.place = Math.max(1, this.aliveTeams());
     }
+
+    // Team wipe and placement.
+    const remaining = this.actors.filter((a) => a.team === victim.team && a.alive).length;
+    if (remaining === 0) {
+      const aliveTeams = this.aliveTeams();
+      const place = aliveTeams + 1;
+      for (const m of this.actors) {
+        if (m.team === victim.team && !m.place) m.place = place;
+      }
+    }
+  }
+
+  finishMatch(place) {
+    if (this.result) return this.result;
+    const p = this.player;
+    const teams = this.teams;
+    const playerPlace = p.place || place || this.aliveTeams() + 1;
+    this.result = {
+      mode: this.mode,
+      place: playerPlace,
+      teams,
+      kills: p.kills,
+      damage: Math.round(p.damage),
+      won: this.won,
+      seconds: Math.round(this.time),
+      revives: p.revives || 0,
+    };
+    return this.result;
   }
 
   pickSpectate() {
@@ -577,13 +668,8 @@ export class Game {
     return best;
   }
 
-  aliveCount() {
-    return this.actors.filter((a) => a.alive).length;
-  }
-
-  stormLabel() {
-    return formatTime(this.storm.timer);
-  }
+  aliveCount() { return this.actors.filter((a) => a.alive).length; }
+  stormLabel() { return formatTime(this.storm.timer); }
 }
 
 function weightedWeapon() {

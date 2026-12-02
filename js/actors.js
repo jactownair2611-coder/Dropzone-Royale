@@ -20,6 +20,13 @@ export class Actor {
     this.id = opts.id;
     this.name = opts.name;
     this.isBot = !!opts.isBot;
+    this.isAlly = !!opts.isAlly;
+    this.team = opts.team ?? (opts.isBot ? opts.id : 0);
+    this.downed = false;
+    this.bleed = 0;
+    this.reviveT = 0;
+    this.reviving = null;
+    this.downT = 0;
     this.x = opts.x ?? 0;
     this.y = opts.y ?? 0;
     this.r = 17;
@@ -51,7 +58,8 @@ export class Actor {
     this.walk = rand(TAU);
     this.moving = false;
     this.airborne = false;
-    this.skin = {
+    const preset = opts.preset || null;
+    this.skin = preset ? { ...preset } : {
       shirt: opts.shirt || pick(SHIRTS),
       pants: opts.pants || pick(PANTS),
       skin: opts.skin || pick(SKINS),
@@ -70,7 +78,9 @@ export class Actor {
 
   get weapon() { return this.weapons[this.slot]; }
 
-  hasWeapon() { return !!this.weapon; }
+  hasWeapon() { return !!this.weapon && !this.downed; }
+
+  isStanding() { return this.alive && !this.downed && this.state === 'ground'; }
 
   ammoFor(w) { return w ? this.ammo[w.def.ammo] : 0; }
 
@@ -121,7 +131,7 @@ export class Actor {
 
   canFire() {
     const w = this.weapon;
-    if (!w) return false;
+    if (!w || this.downed) return false;
     if (this.fireCd > 0 || this.reloadT > 0 || this.healT > 0) return false;
     if (w.mag <= 0) return false;
     return true;
@@ -129,26 +139,31 @@ export class Actor {
 
   fire(game, aimAngle = this.aim, accuracy = 1) {
     const w = this.weapon;
-    if (!w || !this.canFire() || this.state !== 'ground') return false;
+    if (!w || !this.canFire() || this.state !== 'ground' || this.downed) return false;
     const d = w.def;
+    const shots = d.burst || 1;
     w.mag--;
-    this.fireCd = 60 / d.rpm;
+    game.shots = (game.shots || 0) + 1;
+    this.fireCd = (60 / d.rpm) * shots;
     this.muzzle = 0.06;
     this.aim = aimAngle;
     this.angle = aimAngle;
 
     const muzzleDist = 36;
-    const mx = this.x + Math.cos(aimAngle) * muzzleDist;
-    const my = this.y + Math.sin(aimAngle) * muzzleDist;
     const spread = d.spread * (this.isBot ? 3.2 : 1.15) / Math.max(0.35, accuracy);
 
-    for (let p = 0; p < (d.pellets || 1); p++) {
-      const a = aimAngle + rand(spread, -spread) * (p === 0 ? 1 : 1.4);
-      game.spawnBullet({
-        x: mx, y: my, angle: a, speed: d.speed * rand(1.04, 0.96),
-        damage: weaponDamage(w) * (this.isBot ? 0.6 : 1), owner: this, range: d.range, weapon: d,
-        explosive: !!d.explosive, blast: d.blast || 0,
-      });
+    for (let s = 0; s < shots; s++) {
+      const burstJitter = s === 0 ? 0 : (s % 2 === 1 ? 1 : -1) * spread * 0.9 * s;
+      const mx = this.x + Math.cos(aimAngle) * (muzzleDist + s * 6);
+      const my = this.y + Math.sin(aimAngle) * (muzzleDist + s * 6);
+      for (let p = 0; p < (d.pellets || 1); p++) {
+        const a = aimAngle + burstJitter + rand(spread, -spread) * (p === 0 ? 1 : 1.4);
+        game.spawnBullet({
+          x: mx, y: my, angle: a, speed: d.speed * rand(1.04, 0.96),
+          damage: weaponDamage(w) * (this.isBot ? 0.45 : 1), owner: this, range: d.range, weapon: d,
+          explosive: !!d.explosive, blast: d.blast || 0,
+        });
+      }
     }
     game.sfx.shot(d.sound, this.isBot ? 0.5 : 1);
     game.shake(this.isBot ? 0 : (d.kick || 1) * 1.2);
@@ -157,7 +172,16 @@ export class Actor {
   }
 
   takeDamage(amount, from, game) {
-    if (!this.alive || this.state !== 'ground') return 0;
+    if (!this.alive) return 0;
+    if (this.downed) {
+      this.bleed -= amount * 0.35;
+      this.hitFlash = 0.16;
+      if (from && from !== this) from.damage += amount;
+      game.damageNumber(this.x, this.y, Math.round(amount * 0.35), from === game.player);
+      if (this.bleed <= 0) game.eliminate(this, from, 'bleed');
+      return amount;
+    }
+    if (this.state !== 'ground') return 0;
     this.hitFlash = 0.16;
     this.lastAttacker = from || this.lastAttacker;
     this.lastHitT = 0;
@@ -172,12 +196,13 @@ export class Actor {
     game.damageNumber(this.x, this.y, Math.round(amount), from === game.player);
     if (this.hp <= 0) {
       this.hp = 0;
-      game.eliminate(this, from);
+      game.knockOrEliminate(this, from);
     }
     return amount;
   }
 
   startHeal(kind, game) {
+    if (this.downed) return false;
     if (this.healT > 0 || this.heals[kind] <= 0) return false;
     if (kind === 'bandage' && this.hp >= 75) return false;
     if (kind === 'medkit' && this.hp >= 100) return false;
@@ -199,6 +224,14 @@ export class Actor {
   }
 
   updateTimers(dt, game) {
+    if (this.downed && this.alive) {
+      this.bleed -= dt;
+      this.downT += dt;
+      if (this.bleed <= 0) {
+        game.eliminate(this, this.lastAttacker, 'bleed');
+        return;
+      }
+    }
     this.fireCd = Math.max(0, this.fireCd - dt);
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     this.muzzle = Math.max(0, this.muzzle - dt);
@@ -219,7 +252,7 @@ export class Actor {
     let best = null;
     let bestD = maxDist * maxDist;
     for (const o of actors) {
-      if (o === this || !o.alive || o.state !== 'ground') continue;
+      if (o === this || !o.alive || o.state !== 'ground' || o.team === this.team || o.downed) continue;
       const dx = o.x - this.x, dy = o.y - this.y;
       const d2 = dx * dx + dy * dy;
       if (d2 < bestD) {

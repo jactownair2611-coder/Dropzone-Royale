@@ -1,236 +1,439 @@
-import { clamp, dist, angleTo, rand, pick, lerp, TAU, norm } from './util.js';
+import { clamp, dist, angleTo, rand, randInt, pick, TAU, approachAngle } from './util.js';
 
-const PREF_RANGE = { pistol: 240, smg: 210, ar: 360, shotgun: 120, sniper: 620, rpg: 420 };
+const PREF_RANGE = {
+  pistol: 260, smg: 230, uzi: 210, ar: 380, burst: 340, dmr: 520, lmg: 420,
+  shotgun: 130, tactical: 165, sniper: 660, deagle: 300, minigun: 300, rpg: 460, launcher: 420,
+};
+
+const LOOT_VALUE = {
+  pistol: 1, smg: 3, uzi: 2, ar: 5, burst: 4, dmr: 5, lmg: 5,
+  shotgun: 3, tactical: 4, sniper: 6, deagle: 4, minigun: 7, rpg: 6, launcher: 6,
+};
+
+function los(game, a, b) {
+  return !game.world.blocksShot(a.x, a.y, b.x, b.y);
+}
+
+function weaponValue(a) {
+  if (!a.weapon) return 0;
+  return LOOT_VALUE[a.weapon.def.id] || 1;
+}
 
 export function updateBot(bot, game, dt) {
   if (!bot.alive) return;
-  bot.updateTimers(dt, game);
+  bot.thinkT = (bot.thinkT || 0) - dt;
+
+  if (bot.downed) {
+    updateDowned(bot, game, dt);
+    return;
+  }
+
+  const p = game.player;
+  const world = game.world;
 
   if (bot.state === 'bus') {
-    if (game.bus.t > bot.jumpAt) game.dropFromBus(bot);
+    if (game.bus.t >= (bot.jumpAt || 6)) game.dropFromBus(bot);
     return;
   }
   if (bot.state === 'fall') {
-    steerFall(bot, game, dt);
+    const tx = bot.landX - bot.x, ty = bot.landY - bot.y;
+    const d = Math.hypot(tx, ty);
+    if (d > 60) {
+      const sp = 118 * dt;
+      bot.x += (tx / d) * sp;
+      bot.y += (ty / d) * sp;
+      bot.aim = Math.atan2(ty, tx);
+      bot.angle = bot.aim;
+    }
     return;
   }
   if (bot.state !== 'ground') return;
 
-  bot.thinkT -= dt;
-  const w = bot.weapon;
-  const foes = game.actors;
+  bot.updateTimers(dt, game);
+  bot.hpTimer = (bot.hpTimer || 0) - dt;
+  bot.reviveT = bot.reviving ? bot.reviveT : 0;
 
-  // Keep the current target briefly so bots do not flicker between enemies.
-  let target = bot.target;
-  if (target && (!target.alive || target.state !== 'ground' || dist(bot.x, bot.y, target.x, target.y) > 1000)) target = null;
-  if (!target || bot.thinkT <= 0) {
-    const seen = findVisibleEnemy(bot, foes, game);
-    if (seen) target = seen;
-    bot.target = target;
-    if (bot.thinkT <= 0) bot.thinkT = rand(0.5, 0.2);
+  // --- Revive a downed teammate (highest priority when safe).
+  const downedMate = nearestDownedMate(bot, game);
+  if (downedMate) {
+    const threat = findVisibleEnemy(bot, game, 380);
+    const wantRevive = !threat || bot.hp > 55 || dist(bot.x, bot.y, downedMate.x, downedMate.y) < 70;
+    if (wantRevive) {
+      const d = dist(bot.x, bot.y, downedMate.x, downedMate.y);
+      if (d > 44) {
+        moveTo(bot, game, downedMate.x, downedMate.y, dt, 1);
+      } else {
+        bot.vx = 0; bot.vy = 0;
+        bot.aim = angleTo(bot.x, bot.y, downedMate.x, downedMate.y);
+        if (game.tryRevive(bot, dt, downedMate)) bot.revivesDone = (bot.revivesDone || 0) + 1;
+        return;
+      }
+      if (threat && threat.d < 320) {
+        bot.aim = angleTo(bot.x, bot.y, threat.a.x, threat.a.y);
+        tryShoot(bot, game, threat, dt);
+      }
+      return;
+    }
+  } else if (bot.reviving) {
+    bot.reviving = null;
+    bot.reviveT = 0;
   }
 
-  const early = game.time < 26;
-  if (target && early && dist(bot.x, bot.y, target.x, target.y) > 320) target = null;
-  if (target && !w && dist(bot.x, bot.y, target.x, target.y) > 240) target = null;
-
-  const zone = game.storm;
-  const outside = dist(bot.x, bot.y, zone.cx, zone.cy) > zone.radius - 40;
-
-  // Healing when hurt and safe.
-  if (bot.hp < 62 && bot.healT <= 0 && !target && bot.heals.medkit > 0) bot.startHeal('medkit', game);
-  else if (bot.hp < 70 && bot.healT <= 0 && !target && bot.heals.bandage > 0) bot.startHeal('bandage', game);
-  else if (bot.shield < 45 && bot.healT <= 0 && !target && bot.heals.potion > 0) bot.startHeal('potion', game);
-
-  let moveX = 0, moveY = 0;
-  let aimA = bot.aim;
-  let firing = false;
-
-  if (outside) {
-    const a = angleTo(bot.x, bot.y, zone.cx, zone.cy);
-    moveX = Math.cos(a);
-    moveY = Math.sin(a);
-    aimA = a;
-  } else if (target) {
-    const d = dist(bot.x, bot.y, target.x, target.y);
-    const pref = PREF_RANGE[w?.def.id] || 300;
-    const toT = angleTo(bot.x, bot.y, target.x, target.y);
-    aimA = toT;
-    let radial = d > pref + 70 ? 1 : d < pref - 70 ? -1 : 0;
-    if (!w) radial = -1;
-    const strafe = bot.strafeDir || 1;
-    const strafeAmt = w?.def.id === 'sniper' ? 0.2 : 0.75;
-    moveX = Math.cos(toT) * radial + Math.cos(toT + Math.PI / 2) * strafe * strafeAmt;
-    moveY = Math.sin(toT) * radial + Math.sin(toT + Math.PI / 2) * strafe * strafeAmt;
-    if (Math.random() < dt * 0.55) bot.strafeDir = bot.strafeDir === 1 ? -1 : 1;
-    // Lead the shot a little at long range.
-    if (w && d > 220) {
-      const flight = d / w.def.speed;
-      const px = target.x + (target.vx || 0) * flight * 0.7;
-      const py = target.y + (target.vy || 0) * flight * 0.7;
-      aimA = angleTo(bot.x, bot.y, px, py);
+  // --- Perception.
+  if (bot.thinkT <= 0) {
+    bot.thinkT = rand(0.18, 0.34);
+    const sight = game.time < 30 ? 430 : game.time < 65 ? 620 : 800;
+    const seen = findVisibleEnemy(bot, game, sight);
+    if (seen) {
+      bot.target = seen.a;
+      bot.targetSeen = 0;
+      bot.lastSeen = { x: seen.a.x, y: seen.a.y };
+      bot.reactT = bot.reactT === undefined ? rand(0.4, 0.85) : Math.min(bot.reactT, rand(0.3, 0.6));
+      shareTarget(bot, game, seen.a);
+    } else if (bot.target && (!bot.target.alive || bot.target.downed || dist(bot.x, bot.y, bot.target.x, bot.target.y) > 980)) {
+      bot.target = null;
+    } else if (bot.target) {
+      bot.targetSeen = (bot.targetSeen || 0) + 0.28;
+      if (bot.targetSeen > 2.6) { bot.target = null; bot.lastSeen = null; }
     }
-    const los = !game.world.blocksShot(bot.x, bot.y, target.x, target.y);
-    const inRange = w && d < Math.min(w.def.range || 700, 580);
-    bot.reaction = Math.max(0, (bot.reaction || 0) - dt);
-    bot.firePause = Math.max(0, (bot.firePause || 0) - dt);
-    if (los && inRange && bot.reaction <= 0 && bot.firePause <= 0) {
-      const accuracy = clamp(1.05 - d / 820, 0.3, 1) * (bot.moving ? 0.8 : 1) * (early ? 0.72 : 1);
-      firing = true;
-      bot.fire(game, aimA, accuracy);
-      bot.shots = (bot.shots || 0) + 1;
-      const burst = w.def.id === 'smg' ? 7 : w.def.id === 'ar' ? 5 : w.def.id === 'pistol' ? 4 : 1;
-      if (bot.shots >= burst) {
-        bot.shots = 0;
-        bot.firePause = w.def.id === 'sniper' ? rand(2.6, 1.3) : rand(1.7, 0.7);
+    // Teammate call-outs.
+    if (!bot.target && bot.teamTarget && bot.teamTarget.alive) {
+      const tt = bot.teamTarget;
+      if (dist(bot.x, bot.y, tt.x, tt.y) < 1100 && los(game, bot, tt)) {
+        bot.target = tt;
+        bot.lastSeen = { x: tt.x, y: tt.y };
       }
     }
-    if (bot.targetT !== target) {
-      bot.targetT = target;
-      bot.reaction = rand(1.4, 0.5);
+
+    if (!bot.target && (!bot.lastWeaponT || game.time - bot.lastWeaponT > 1.4)) {
+      const item = nearestWeaponItem(bot, game, weaponValue(bot));
+      if (item) { bot.lootGoal = item; bot.goalT = 0; }
     }
-    if (!w) {
-      // No gun: run at the nearest weapon or away.
-      const item = nearestWeaponItem(bot, game);
-      if (item) {
-        const a = angleTo(bot.x, bot.y, item.x, item.y);
-        moveX = Math.cos(a);
-        moveY = Math.sin(a);
-      }
+    if (!bot.target && bot.hp < 65 && !bot.healT) {
+      const heal = pickHeal(bot);
+      if (heal) { bot.startHeal(heal, game); }
+    }
+  }
+  if (bot.reactT > 0) bot.reactT -= dt;
+
+  const tgt = bot.target;
+  let moving = false;
+
+  if (tgt && tgt.alive) {
+    const d = dist(bot.x, bot.y, tgt.x, tgt.y);
+    const vis = los(game, bot, tgt);
+    if (vis) { bot.lastSeen = { x: tgt.x, y: tgt.y }; bot.targetSeen = 0; }
+    const aim = angleTo(bot.x, bot.y, tgt.x, tgt.y);
+    bot.aim = approachAngle(bot.aim, aim, dt * 7.5);
+    bot.angle = bot.aim;
+
+    if (bot.reactT <= 0 && vis) tryShoot(bot, game, { a: tgt, d }, dt);
+
+    const pref = PREF_RANGE[bot.weapon?.def.id] || 300;
+    const hurt = bot.hp < 46 || (bot.shield <= 0 && bot.hp < 32);
+    const lowAmmo = bot.weapon && bot.weapon.mag <= 0 && (bot.ammo[bot.weapon.def.ammo] || 0) <= 0;
+    if (bot.weapon && bot.weapon.mag <= 0 && !bot.reloadT && (bot.ammo[bot.weapon.def.ammo] || 0) > 0) {
+      bot.startReload(game);
+    }
+
+    if (hurt && d < 460 && !bot.healT) {
+      // Break line of sight and heal.
+      const retreat = angleTo(tgt.x, tgt.y, bot.x, bot.y);
+      bot.moveAngle = retreat;
+      moving = true;
+      const heal = pickHeal(bot);
+      if (heal && !vis) bot.startHeal(heal, game);
+    } else if (!vis && bot.lastSeen) {
+      moveTo(bot, game, bot.lastSeen.x, bot.lastSeen.y, dt, 1);
+      moving = true;
+    } else if (lowAmmo && d < 420) {
+      const retreat = angleTo(tgt.x, tgt.y, bot.x, bot.y);
+      bot.moveAngle = retreat + 0.4 * bot.strafeDir;
+      moving = true;
+    } else if (d > pref * 1.18) {
+      moveTo(bot, game, tgt.x, tgt.y, dt, 1);
+      moving = true;
+    } else if (d < pref * 0.66) {
+      const away = angleTo(tgt.x, tgt.y, bot.x, bot.y);
+      bot.moveAngle = away + 0.35 * bot.strafeDir;
+      moving = true;
+    } else {
+      bot.moveAngle = aim + (Math.PI / 2) * bot.strafeDir;
+      moving = true;
+      if (Math.random() < dt * 0.9) bot.strafeDir *= -1;
     }
   } else {
-    // Wander / loot route.
-    let goal = bot.goal;
-    if (!goal || bot.goalT <= 0 || dist(bot.x, bot.y, goal.x, goal.y) < 46) {
-      goal = chooseGoal(bot, game);
-      bot.goal = goal;
-      bot.goalT = rand(9, 4);
-    }
-    bot.goalT -= dt;
-    const a = angleTo(bot.x, bot.y, goal.x, goal.y);
-    moveX = Math.cos(a);
-    moveY = Math.sin(a);
-    aimA = a;
-
-    const item = nearestItem(bot, game, 340);
-    if (item) {
-      const ia = angleTo(bot.x, bot.y, item.x, item.y);
-      moveX = Math.cos(ia);
-      moveY = Math.sin(ia);
-      aimA = ia;
-    }
-    const chest = game.nearestChest(bot.x, bot.y, 300);
-    if (chest) {
-      const ca = angleTo(bot.x, bot.y, chest.x, chest.y);
-      moveX = Math.cos(ca);
-      moveY = Math.sin(ca);
-      aimA = ca;
+    decideGoal(bot, game);
+    if (bot.goal) {
+      const d = dist(bot.x, bot.y, bot.goal.x, bot.goal.y);
+      if (d > 26) { moveTo(bot, game, bot.goal.x, bot.goal.y, dt, 1); moving = true; }
+      else bot.goalT = 0;
     }
   }
 
-  // Avoid walking into water.
-  if (game.world.inLake(bot.x + moveX * 40, bot.y + moveY * 40)) {
-    const a = angleTo(game.world.lake.x, game.world.lake.y, bot.x, bot.y);
-    moveX = Math.cos(a);
-    moveY = Math.sin(a);
-  }
-
-  // Separation so squads do not stack into one blob.
-  for (const o of game.actors) {
-    if (o === bot || !o.alive || o.state !== 'ground') continue;
-    const dx = bot.x - o.x, dy = bot.y - o.y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < 46 * 46 && d2 > 0.01) {
-      const d = Math.sqrt(d2);
-      moveX += (dx / d) * 0.55;
-      moveY += (dy / d) * 0.55;
+  // Storm avoidance overrides everything but a close fight.
+  const s = game.storm;
+  const sd = dist(bot.x, bot.y, s.cx, s.cy);
+  if (sd > s.radius - 130) {
+    const inFight = tgt && dist(bot.x, bot.y, tgt.x, tgt.y) < 280;
+    if (!inFight) {
+      moveTo(bot, game, s.cx, s.cy, dt, 1.35);
+      moving = true;
     }
   }
 
-  const m = Math.hypot(moveX, moveY) || 1;
-  const speed = bot.speed * (bot.healT > 0 ? 0.45 : 1) * (bot.crouch ? 0.6 : 1) * (firing ? 0.72 : 1);
-  const tx = (moveX / m) * speed;
-  const ty = (moveY / m) * speed;
-  const accel = 12 * dt;
-  bot.vx = lerp(bot.vx, tx, accel);
-  bot.vy = lerp(bot.vy, ty, accel);
-  bot.moving = Math.hypot(bot.vx, bot.vy) > 18;
-  bot.x += bot.vx * dt;
-  bot.y += bot.vy * dt;
-  bot.angle = aimA;
-  bot.aim = aimA;
-  if (bot.moving) bot.walk += dt * 10;
-
-  game.world.collide(bot, bot.r);
-  if (bot.moving && Math.hypot(bot.vx, bot.vy) < 25) bot.stuckT += dt;
-  else bot.stuckT = 0;
-  if (bot.stuckT > 0.8) {
-    bot.goal = chooseGoal(bot, game);
-    bot.goalT = rand(7, 3);
-    bot.stuckT = 0;
+  if (moving) {
+    const sp = bot.speedNow || bot.speed;
+    const sprint = !tgt && sd > s.radius - 400 ? 1.28 : 1;
+    bot.vx = Math.cos(bot.moveAngle) * sp * sprint;
+    bot.vy = Math.sin(bot.moveAngle) * sp * sprint;
+  } else {
+    bot.vx *= 0.7; bot.vy *= 0.7;
   }
+
+  applyMove(bot, game, dt);
+  separate(bot, game, dt);
 }
 
-function steerFall(bot, game, dt) {
-  const dx = bot.landX - bot.x, dy = bot.landY - bot.y;
-  const d = Math.hypot(dx, dy);
-  if (d > 24) {
-    const sp = 190;
-    bot.x += (dx / d) * Math.min(sp, d * 3) * dt;
-    bot.y += (dy / d) * Math.min(sp, d * 3) * dt;
-    bot.angle = Math.atan2(dy, dx);
+function updateDowned(bot, game, dt) {
+  const mates = game.actors.filter((m) => m !== bot && m.team === bot.team && m.alive && !m.downed);
+  if (!mates.length) {
+    if (bot.bleed > 0.6) bot.bleed = 0.6;
+    bot.bleed -= dt;
+    return;
   }
+  // Crawl toward the closest standing teammate.
+  let best = mates[0], bestD = Infinity;
+  for (const m of mates) {
+    const d = dist(bot.x, bot.y, m.x, m.y);
+    if (d < bestD) { bestD = d; best = m; }
+  }
+  if (bestD > 90) {
+    const a = angleTo(bot.x, bot.y, best.x, best.y);
+    bot.vx = Math.cos(a) * 62;
+    bot.vy = Math.sin(a) * 62;
+    applyMove(bot, game, dt);
+  } else {
+    bot.vx = 0; bot.vy = 0;
+  }
+  bot.bleed -= dt;
+  if (bot.bleed <= 0) game.eliminate(bot, bot.lastAttacker, 'bleed');
 }
 
-function findVisibleEnemy(bot, actors, game) {
-  let best = null;
-  let bestScore = Infinity;
-  for (const o of actors) {
-    if (o === bot || !o.alive || o.state !== 'ground') continue;
-    const d = dist(bot.x, bot.y, o.x, o.y);
-    if (d > 760) continue;
-    if (game.world.blocksShot(bot.x, bot.y, o.x, o.y)) continue;
-    const score = d + (o === game.player ? -60 : 0) + (o.hp + o.shield) * 0.25;
-    if (score < bestScore) {
-      bestScore = score;
-      best = o;
-    }
+function nearestDownedMate(bot, game) {
+  let best = null, bestD = 620;
+  for (const m of game.actors) {
+    if (m === bot || !m.alive || !m.downed || m.team !== bot.team) continue;
+    const d = dist(bot.x, bot.y, m.x, m.y);
+    if (d < bestD) { bestD = d; best = m; }
   }
   return best;
 }
 
-function nearestItem(bot, game, maxD) {
-  let best = null, bestD = maxD * maxD;
+function shareTarget(bot, game, target) {
+  for (const m of game.actors) {
+    if (m.team === bot.team && m !== bot && m.alive) m.teamTarget = target;
+  }
+}
+
+function pickHeal(bot) {
+  if (bot.heals.medkit > 0 && bot.hp < 55) return 'medkit';
+  if (bot.heals.potion > 0 && bot.shield < 40) return 'potion';
+  if (bot.heals.bandage > 0 && bot.hp < 82) return 'bandage';
+  return null;
+}
+
+function findVisibleEnemy(bot, game, range) {
+  let best = null, bestD = range * range;
+  for (const a of game.actors) {
+    if (a === bot || !a.alive || a.team === bot.team || a.downed || a.state !== 'ground') continue;
+    const d2 = (a.x - bot.x) ** 2 + (a.y - bot.y) ** 2;
+    if (d2 > bestD) continue;
+    if (!los(game, bot, a)) continue;
+    bestD = d2;
+    best = a;
+  }
+  return best ? { a: best, d: Math.sqrt(bestD) } : null;
+}
+
+function tryShoot(bot, game, threat, dt) {
+  const tgt = threat.a;
+  const w = bot.weapon;
+  if (!w) {
+    if (threat.d < 200) {
+      const punch = bot.weapons.find((x) => x);
+      if (punch) bot.slot = bot.weapons.indexOf(punch);
+    }
+    return;
+  }
+  if (bot.reloadT > 0 || bot.healT > 0) return;
+  if (w.mag <= 0) {
+    if ((bot.ammo[w.def.ammo] || 0) > 0) bot.startReload(game);
+    else {
+      const alt = bot.weapons.map((x, i) => (x && x !== w && x.mag > 0 ? i : -1)).filter((i) => i >= 0);
+      if (alt.length) bot.slot = alt[0];
+    }
+    return;
+  }
+  const pref = PREF_RANGE[w.def.id] || 300;
+  if (threat.d > pref * 1.9) return;
+  if (bot.firePause > 0) { bot.firePause -= dt; return; }
+
+  const lead = threat.d / (w.def.speed || 900);
+  const px = tgt.x + (tgt.vx || 0) * lead * 0.85;
+  const py = tgt.y + (tgt.vy || 0) * lead * 0.85;
+  const a = angleTo(bot.x, bot.y, px, py);
+  bot.aim = a;
+  bot.angle = a;
+
+  const early = game.time < 26;
+  const acc = (early ? 0.55 : 0.82) * (bot.hp < 40 ? 0.8 : 1) * clamp(1.15 - threat.d / 1200, 0.55, 1.1);
+  if (bot.fire(game, a, acc)) {
+    const sniper = w.def.id === 'sniper' || w.def.id === 'dmr';
+    const lmg = w.def.id === 'lmg' || w.def.id === 'minigun';
+    bot.firePause = w.def.burst
+      ? rand(0.5, 0.9)
+      : sniper ? rand(1.7, 3.0)
+        : lmg ? rand(0.9, 1.7)
+          : rand(0.85, 1.8);
+    if (Math.random() < 0.45) bot.firePause += rand(0.5, 1.2);
+  }
+}
+
+function nearestEnemyAny(bot, game, range) {
+  let best = null, bestD = range * range;
+  for (const a of game.actors) {
+    if (a === bot || !a.alive || a.team === bot.team || a.downed || a.state !== 'ground') continue;
+    const d2 = (a.x - bot.x) ** 2 + (a.y - bot.y) ** 2;
+    if (d2 < bestD) { bestD = d2; best = a; }
+  }
+  return best;
+}
+
+function decideGoal(bot, game) {
+  bot.goalT = (bot.goalT || 0) - 0.18;
+  if (bot.goal && bot.goalT > 0) return;
+
+  if (bot.lootGoal && !bot.lootGoal.taken) {
+    const d = dist(bot.x, bot.y, bot.lootGoal.x, bot.lootGoal.y);
+    if (d < 34) { bot.lootGoal = null; bot.lastWeaponT = game.time; }
+    else { bot.goal = bot.lootGoal; bot.goalT = 2.5; return; }
+  }
+
+  const item = nearestWeaponItem(bot, game, weaponValue(bot));
+  if (item) {
+    bot.lootGoal = item;
+    bot.goal = item;
+    bot.goalT = 2.5;
+    return;
+  }
+
+  const chest = nearestChestForBot(bot, game);
+  if (chest && bot.weapons.filter(Boolean).length < 2) {
+    bot.goal = chest;
+    bot.goalT = 3;
+    return;
+  }
+
+  // Hunt the closest enemy once the early loot phase is over.
+  if (game.time > 35 && bot.weapon) {
+    const prey = nearestEnemyAny(bot, game, 1050);
+    if (prey) {
+      bot.goal = { x: prey.x + rand(90, -90), y: prey.y + rand(90, -90) };
+      bot.goalT = rand(2.4, 4.5);
+      return;
+    }
+  }
+
+  // Hold near the storm centre with a little scatter so squads spread out.
+  const s = game.storm;
+  const a = rand(TAU);
+  const r = rand(s.radius * 0.55, 40);
+  bot.goal = {
+    x: clamp(s.cx + Math.cos(a) * r, 200, game.world.size - 200),
+    y: clamp(s.cy + Math.sin(a) * r, 200, game.world.size - 200),
+  };
+  bot.goalT = rand(6, 11);
+}
+
+function nearestChestForBot(bot, game) {
+  let best = null, bestD = 700;
+  for (const c of game.chests) {
+    if (c.opened) continue;
+    const d = dist(bot.x, bot.y, c.x, c.y);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+
+function nearestWeaponItem(bot, game, curValue) {
+  let best = null, bestScore = -Infinity;
+  const wantHeal = bot.hp < 70 || bot.heals.bandage + bot.heals.potion + bot.heals.medkit < 2;
   for (const it of game.items) {
     if (it.taken) continue;
-    if (it.kind === 'weapon' && bot.weapons[0] && bot.weapons[1]) continue;
-    const dx = it.x - bot.x, dy = it.y - bot.y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < bestD) { bestD = d2; best = it; }
+    const d = dist(bot.x, bot.y, it.x, it.y);
+    if (d > 640) continue;
+    let score = -d * 0.02;
+    if (it.kind === 'weapon') {
+      const v = LOOT_VALUE[it.weap.def.id] || 1;
+      if (v <= curValue && bot.weapon) continue;
+      score += v * 2.2;
+    } else if (it.kind === 'heal') {
+      if (!wantHeal) continue;
+      score += 2.4;
+    } else if (it.kind === 'ammo') {
+      if (bot.weapon && it.ammo !== bot.weapon.def.ammo) continue;
+      score += 0.9;
+    }
+    if (score > bestScore) { bestScore = score; best = it; }
   }
   return best;
 }
 
-function nearestWeaponItem(bot, game) {
-  let best = null, bestD = 500 * 500;
-  for (const it of game.items) {
-    if (it.taken || it.kind !== 'weapon') continue;
-    const dx = it.x - bot.x, dy = it.y - bot.y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < bestD) { bestD = d2; best = it; }
-  }
-  return best;
+function moveTo(bot, game, tx, ty, dt, speedScale = 1) {
+  const want = angleTo(bot.x, bot.y, tx, ty);
+  const avoid = obstacleAvoid(bot, game, want);
+  bot.moveAngle = avoid;
+  bot.moveScale = speedScale;
 }
 
-function chooseGoal(bot, game) {
-  const s = game.storm;
-  const inZone = Math.max(30, s.radius * 0.72);
-  for (let i = 0; i < 12; i++) {
-    const a = rand(TAU);
-    const r = Math.sqrt(Math.random()) * inZone;
-    const x = clamp(s.cx + Math.cos(a) * r, 80, game.world.size - 80);
-    const y = clamp(s.cy + Math.sin(a) * r, 80, game.world.size - 80);
-    if (!game.world.inLake(x, y)) return { x, y };
+function obstacleAvoid(bot, game, want) {
+  const world = game.world;
+  const probe = 52;
+  for (let i = 0; i < 5; i++) {
+    const a = want + (i === 0 ? 0 : i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.55;
+    const px = bot.x + Math.cos(a) * probe;
+    const py = bot.y + Math.sin(a) * probe;
+    if (!world.blocksShot(bot.x, bot.y, px, py) && !bumping(bot, game, px, py)) return a;
   }
-  return { x: s.cx, y: s.cy };
+  return want + Math.PI * 0.5;
+}
+
+function bumping(bot, game, x, y) {
+  const w = game.world;
+  return w.blocksShot(bot.x, bot.y, x, y);
+}
+
+function applyMove(bot, game, dt) {
+  bot.x += bot.vx * dt;
+  bot.y += bot.vy * dt;
+  game.world.collide(bot, bot.r);
+  if (bot.x <= 18 || bot.y <= 18 || bot.x >= game.world.size - 18 || bot.y >= game.world.size - 18) {
+    bot.stuck = (bot.stuck || 0) + dt;
+  }
+}
+
+function separate(bot, game, dt) {
+  for (const o of game.actors) {
+    if (o === bot || !o.alive) continue;
+    const dx = bot.x - o.x, dy = bot.y - o.y;
+    const d2 = dx * dx + dy * dy;
+    const min = bot.r + o.r;
+    if (d2 < min * min && d2 > 0.01) {
+      const d = Math.sqrt(d2);
+      const push = (min - d) * 0.5;
+      bot.x += (dx / d) * push;
+      bot.y += (dy / d) * push;
+    }
+  }
 }

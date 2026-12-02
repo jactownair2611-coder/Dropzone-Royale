@@ -1,9 +1,21 @@
-import { mulberry32, randInt, pick, TAU, dist } from './util.js';
+import { mulberry32, pick, TAU } from './util.js';
 
-export const WORLD_SIZE = 3200;
+export const WORLD_SIZE = 6000;
 
 const HOUSE_COLORS = ['#e9d8a6', '#f2c6a0', '#cfe3c0', '#efc9d2', '#cfe0f2', '#f4e3b2'];
 const ROOF_COLORS = ['#c9563f', '#3f7fc9', '#5d9e58', '#a05fb8', '#d99a3a', '#4a8f8b'];
+
+export const TOWNS = [
+  { name: 'Sunny Springs', x: 1380, y: 1420, n: 11, spread: 420 },
+  { name: 'Brick Bay', x: 4520, y: 1360, n: 10, spread: 400 },
+  { name: 'Pine Point', x: 1360, y: 4540, n: 10, spread: 400 },
+  { name: 'Dusty Depot', x: 4520, y: 4600, n: 11, spread: 420 },
+  { name: 'Mid Town', x: 3000, y: 3000, n: 13, spread: 380 },
+  { name: 'Harbor', x: 5150, y: 3020, n: 8, spread: 320 },
+  { name: 'Quarry', x: 980, y: 3050, n: 8, spread: 340 },
+  { name: 'Airfield', x: 2860, y: 5150, n: 9, spread: 360 },
+  { name: 'Orchard', x: 3620, y: 2050, n: 7, spread: 300 },
+];
 
 export class World {
   constructor(seed = (Math.random() * 1e9) | 0) {
@@ -19,23 +31,36 @@ export class World {
     this.lootSpots = [];
     this.chestSpots = [];
     this.pois = [];
-    this.lake = { x: 2450, y: 620, r: 330 };
-    this.roads = [
-      { x: 0, y: 1510, w: this.size, h: 180 },
-      { x: 1510, y: 0, w: 180, h: this.size },
-      { x: 300, y: 620, w: 1050, h: 120 },
-      { x: 2050, y: 900, w: 850, h: 120 },
-      { x: 700, y: 2050, w: 120, h: 800 },
+    this.lakes = [
+      { x: 4700, y: 900, r: 520 },
+      { x: 850, y: 5250, r: 250 },
     ];
+    this.lake = this.lakes[0];
+    this.roads = [
+      { x: 0, y: 2880, w: this.size, h: 240 },
+      { x: 2880, y: 0, w: 240, h: this.size },
+      { x: 400, y: 1150, w: 1300, h: 150 },
+      { x: 2200, y: 1150, w: 2000, h: 150 },
+      { x: 400, y: 4350, w: 1300, h: 150 },
+      { x: 2200, y: 4350, w: 1900, h: 150 },
+      { x: 1150, y: 1500, w: 150, h: 2300 },
+      { x: 4400, y: 1500, w: 150, h: 2200 },
+      { x: 2200, y: 5050, w: 1500, h: 190 },
+      { x: 5000, y: 2200, w: 150, h: 800 },
+      { x: 4050, y: 1900, w: 150, h: 1000 },
+    ];
+    this.grid = { walls: new Map(), crates: new Map(), trees: new Map(), rocks: new Map() };
+    this.cell = 200;
+    this._stamp = 0;
     this.generate();
+    this.buildGrid();
   }
 
   rr(a, b) { return a + this.rng() * (b - a); }
 
-  // A building is a ring of wall rects with a door gap in the middle of one side.
   addBuilding(cx, cy, w, h, opts = {}) {
-    const t = 12;
-    const door = 54;
+    const t = 14;
+    const door = 64;
     const side = opts.door ?? (this.rng() < 0.5 ? 's' : 'e');
     const wallColor = opts.wallColor || '#d9c7a3';
     const floorColor = opts.floorColor || '#c9a978';
@@ -46,9 +71,8 @@ export class World {
     };
     this.buildings.push(b);
 
-    const add = (x, y, ww, hh) => this.walls.push({ x, y, w: ww, h: hh, b });
+    const add = (x, y, ww, hh) => this.walls.push({ x, y, w: ww, h: hh, b, x1: x, y1: y, x2: x + ww, y2: y + hh });
 
-    // north & south walls with a gap on the door side
     if (side === 's') {
       add(b.x, b.y, w, t);
       add(b.x, b.y + h - t, (w - door) / 2, t);
@@ -66,20 +90,19 @@ export class World {
       add(b.x + w - t, b.y, t, h);
     }
 
-    // Interior loot spots.
-    const cols = Math.max(1, Math.floor((w - 70) / 62));
-    const rows = Math.max(1, Math.floor((h - 70) / 62));
+    const cols = Math.max(2, Math.floor((w - 70) / 52));
+    const rows = Math.max(2, Math.floor((h - 70) / 52));
     for (let i = 0; i < cols; i++) {
       for (let j = 0; j < rows; j++) {
-        if (this.rng() < 0.34) continue;
+        if (this.rng() < 0.3) continue;
         this.lootSpots.push({
-          x: b.x + 44 + i * ((w - 88) / Math.max(1, cols - 1 || 1)),
-          y: b.y + 44 + j * ((h - 88) / Math.max(1, rows - 1 || 1)),
+          x: b.x + 50 + i * ((w - 100) / Math.max(1, cols - 1 || 1)),
+          y: b.y + 50 + j * ((h - 100) / Math.max(1, rows - 1 || 1)),
           indoor: true,
         });
       }
     }
-    if (this.rng() < 0.55) {
+    if (this.rng() < 0.7) {
       this.chestSpots.push({
         x: b.x + w / 2 + this.rr(-w * 0.24, w * 0.24),
         y: b.y + h / 2 + this.rr(-h * 0.24, h * 0.24),
@@ -89,38 +112,45 @@ export class World {
   }
 
   addHouse(cx, cy, w, h, opts) {
-    const roof = pick(ROOF_COLORS);
     return this.addBuilding(cx, cy, w, h, {
-      roofColor: roof,
+      roofColor: pick(ROOF_COLORS),
       floorColor: '#c8a273',
       ...opts,
     });
   }
 
-  generate() {
-    // Main towns.
-    const towns = [
-      { name: 'Sunny Springs', x: 780, y: 780, n: 9, spread: 300 },
-      { name: 'Brick Bay', x: 2380, y: 760, n: 7, spread: 260 },
-      { name: 'Pine Point', x: 760, y: 2390, n: 8, spread: 280 },
-      { name: 'Dusty Depot', x: 2380, y: 2400, n: 8, spread: 280 },
-      { name: 'Mid Town', x: 1600, y: 1600, n: 10, spread: 250 },
-    ];
+  inAnyLake(x, y) {
+    for (const l of this.lakes) {
+      const dx = x - l.x, dy = y - l.y;
+      if (dx * dx + dy * dy < l.r * l.r) return true;
+    }
+    return false;
+  }
 
-    for (const town of towns) {
-      this.pois.push({ name: town.name, x: town.x, y: town.y, r: town.spread + 130 });
+  nearLake(x, y, pad = 0) {
+    for (const l of this.lakes) {
+      const dx = x - l.x, dy = y - l.y;
+      const r = l.r + pad;
+      if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
+  }
+
+  generate() {
+    for (const town of TOWNS) {
+      this.pois.push({ name: town.name, x: town.x, y: town.y, r: town.spread + 150 });
       let placed = 0;
       let attempts = 0;
-      while (placed < town.n && attempts < 160) {
+      while (placed < town.n && attempts < 260) {
         attempts++;
         const bx = town.x + this.rr(-town.spread, town.spread);
         const bz = town.y + this.rr(-town.spread, town.spread);
-        const big = this.rng() < 0.2;
-        const w = big ? this.rr(150, 210) : this.rr(96, 140);
-        const h = big ? this.rr(120, 170) : this.rr(90, 130);
-        if (Math.hypot(bx - this.lake.x, bz - this.lake.y) < this.lake.r + 90) continue;
-        if (this.overlapsBuilding(bx - w / 2 - 34, bz - h / 2 - 34, w + 68, h + 68)) continue;
-        if (this.overlapsRoad(bx - w / 2 - 20, bz - h / 2 - 20, w + 40, h + 40)) continue;
+        const big = this.rng() < 0.22;
+        const w = big ? this.rr(180, 250) : this.rr(110, 160);
+        const h = big ? this.rr(140, 200) : this.rr(100, 150);
+        if (this.nearLake(bx, bz, 120)) continue;
+        if (this.overlapsBuilding(bx - w / 2 - 40, bz - h / 2 - 40, w + 80, h + 80)) continue;
+        if (this.overlapsRoad(bx - w / 2 - 24, bz - h / 2 - 24, w + 48, h + 48)) continue;
         this.addHouse(bx, bz, w, h, {
           kind: big ? 'hall' : 'house',
           wallColor: pick(HOUSE_COLORS),
@@ -130,72 +160,126 @@ export class World {
       }
     }
 
-    // A few lone farmhouses between towns.
-    for (let i = 0; i < 8; i++) {
+    // Lone farmhouses and roadside stops between towns.
+    for (let i = 0; i < 22; i++) {
       let tries = 0;
-      while (tries++ < 40) {
-        const bx = this.rr(260, this.size - 260);
-        const bz = this.rr(260, this.size - 260);
-        if (Math.hypot(bx - this.lake.x, bz - this.lake.y) < this.lake.r + 130) continue;
-        if (this.overlapsBuilding(bx - 130, bz - 110, 260, 220)) continue;
-        if (this.overlapsRoad(bx - 110, bz - 100, 220, 200)) continue;
-        this.addHouse(bx, bz, this.rr(100, 150), this.rr(90, 120), { wallColor: pick(HOUSE_COLORS) });
+      while (tries++ < 60) {
+        const bx = this.rr(320, this.size - 320);
+        const bz = this.rr(320, this.size - 320);
+        if (this.nearLake(bx, bz, 160)) continue;
+        if (this.overlapsBuilding(bx - 170, bz - 150, 340, 300)) continue;
+        if (this.overlapsRoad(bx - 130, bz - 120, 260, 240)) continue;
+        this.addHouse(bx, bz, this.rr(110, 170), this.rr(100, 140), { wallColor: pick(HOUSE_COLORS) });
         break;
       }
     }
 
-    // Containers and sheds at the depot.
-    for (let i = 0; i < 14; i++) {
-      const x = 2380 + this.rr(-380, 380);
-      const z = 2400 + this.rr(-380, 380);
-      if (this.overlapsBuilding(x - 60, z - 40, 120, 80)) continue;
-      const w = 74, h = 38;
-      this.crates.push({ x, y: z, w, h, rot: this.rng() < 0.5 ? 0 : Math.PI / 2, color: pick(['#c9563f', '#3f7fc9', '#5d9e58', '#d99a3a']) });
-      if (this.rng() < 0.5) this.lootSpots.push({ x: x + this.rr(-30, 30), y: z + this.rr(50, 70), indoor: false });
+    // Shipping containers around the depot and the harbor.
+    for (const hub of [{ x: 4520, y: 4600, n: 20, s: 460 }, { x: 5150, y: 3020, n: 14, s: 340 }]) {
+      for (let i = 0; i < hub.n; i++) {
+        const x = hub.x + this.rr(-hub.s, hub.s);
+        const z = hub.y + this.rr(-hub.s, hub.s);
+        if (this.overlapsBuilding(x - 70, z - 50, 140, 100)) continue;
+        if (this.nearLake(x, z, 20)) continue;
+        const w = 84, h = 44;
+        this.crates.push({
+          x, y: z, w, h, rot: this.rng() < 0.5 ? 0 : Math.PI / 2,
+          color: pick(['#c9563f', '#3f7fc9', '#5d9e58', '#d99a3a']),
+          x1: x - w / 2, y1: z - h / 2, x2: x + w / 2, y2: z + h / 2,
+        });
+        if (this.rng() < 0.55) this.lootSpots.push({ x: x + this.rr(-40, 40), y: z + this.rr(60, 80), indoor: false });
+      }
     }
 
-    // Trees, bushes, rocks.
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 520; i++) {
+      const x = this.rr(110, this.size - 110);
+      const y = this.rr(110, this.size - 110);
+      if (this.nearLake(x, y, 70)) continue;
+      if (this.overlapsBuilding(x - 44, y - 44, 88, 88)) continue;
+      if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
+      this.trees.push({ x, y, r: this.rr(20, 32), tone: this.rng() });
+    }
+    for (let i = 0; i < 280; i++) {
+      const x = this.rr(70, this.size - 70);
+      const y = this.rr(70, this.size - 70);
+      if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
+      if (this.nearLake(x, y, 40)) continue;
+      this.bushes.push({ x, y, r: this.rr(14, 26), tone: this.rng() });
+    }
+    for (let i = 0; i < 170; i++) {
       const x = this.rr(90, this.size - 90);
       const y = this.rr(90, this.size - 90);
-      if (Math.hypot(x - this.lake.x, y - this.lake.y) < this.lake.r + 60) continue;
-      if (this.overlapsBuilding(x - 40, y - 40, 80, 80)) continue;
-      if (this.overlapsRoad(x - 30, y - 30, 60, 60)) continue;
-      this.trees.push({ x, y, r: this.rr(20, 30), tone: this.rng() });
-    }
-    for (let i = 0; i < 120; i++) {
-      const x = this.rr(60, this.size - 60);
-      const y = this.rr(60, this.size - 60);
-      if (this.overlapsBuilding(x - 20, y - 20, 40, 40)) continue;
-      this.bushes.push({ x, y, r: this.rr(14, 24), tone: this.rng() });
-    }
-    for (let i = 0; i < 70; i++) {
-      const x = this.rr(80, this.size - 80);
-      const y = this.rr(80, this.size - 80);
-      if (this.overlapsBuilding(x - 30, y - 30, 60, 60)) continue;
-      if (this.overlapsRoad(x - 30, y - 30, 60, 60)) continue;
-      this.rocks.push({ x, y, r: this.rr(14, 26), tone: this.rng() });
+      if (this.overlapsBuilding(x - 34, y - 34, 68, 68)) continue;
+      if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
+      if (this.nearLake(x, y, 30)) continue;
+      this.rocks.push({ x, y, r: this.rr(14, 28), tone: this.rng() });
     }
 
-    // Ground loot in the open.
-    for (let i = 0; i < 90; i++) {
-      const x = this.rr(160, this.size - 160);
-      const y = this.rr(160, this.size - 160);
-      if (this.overlapsBuilding(x - 20, y - 20, 40, 40)) continue;
-      if (Math.hypot(x - this.lake.x, y - this.lake.y) < this.lake.r + 30) continue;
+    for (let i = 0; i < 430; i++) {
+      const x = this.rr(220, this.size - 220);
+      const y = this.rr(220, this.size - 220);
+      if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
+      if (this.nearLake(x, y, 40)) continue;
       this.lootSpots.push({ x, y, indoor: false });
     }
 
-    // Edge fences of trees make the island feel bounded.
-    for (let i = 0; i < 90; i++) {
-      const t = i / 90;
+    // Dense tree line around the island edge.
+    for (let i = 0; i < 220; i++) {
+      const t = i / 220;
       const side = i % 4;
-      const pad = this.rr(20, 90);
+      const pad = this.rr(24, 130);
       const along = t * this.size;
       const p = side === 0 ? { x: along, y: pad } : side === 1 ? { x: this.size - pad, y: along }
         : side === 2 ? { x: along, y: this.size - pad } : { x: pad, y: along };
-      this.trees.push({ x: p.x, y: p.y, r: this.rr(22, 30), tone: this.rng() });
+      this.trees.push({ x: p.x, y: p.y, r: this.rr(22, 32), tone: this.rng() });
     }
+  }
+
+  buildGrid() {
+    const c = this.cell;
+    const put = (kind, obj) => {
+      const x1 = obj.x1 ?? obj.x - (obj.w || 0) / 2;
+      const y1 = obj.y1 ?? obj.y - (obj.h || 0) / 2;
+      const x2 = obj.x2 ?? obj.x + (obj.w || 0) / 2;
+      const y2 = obj.y2 ?? obj.y + (obj.h || 0) / 2;
+      if (kind === 'trees' || kind === 'rocks') {
+        obj.x1 = obj.x - obj.r; obj.x2 = obj.x + obj.r;
+        obj.y1 = obj.y - obj.r; obj.y2 = obj.y + obj.r;
+      }
+      for (let cx = Math.floor(x1 / c); cx <= Math.floor(x2 / c); cx++) {
+        for (let cy = Math.floor(y1 / c); cy <= Math.floor(y2 / c); cy++) {
+          const k = cx + ':' + cy;
+          if (!this.grid[kind].has(k)) this.grid[kind].set(k, []);
+          this.grid[kind].get(k).push(obj);
+        }
+      }
+    };
+    for (const w of this.walls) put('walls', w);
+    for (const o of this.crates) put('crates', o);
+    for (const t of this.trees) put('trees', t);
+    for (const r of this.rocks) put('rocks', r);
+  }
+
+  // Collect objects that share a cell with the query box.
+  nearby(kind, x1, y1, x2, y2, out = []) {
+    out.length = 0;
+    const c = this.cell;
+    const stamp = ++this._stamp;
+    const map = this.grid[kind];
+    if (!map) return out;
+    for (let cx = Math.floor(x1 / c); cx <= Math.floor(x2 / c); cx++) {
+      for (let cy = Math.floor(y1 / c); cy <= Math.floor(y2 / c); cy++) {
+        const arr = map.get(cx + ':' + cy);
+        if (!arr) continue;
+        for (const o of arr) {
+          if (o._stamp === stamp) continue;
+          o._stamp = stamp;
+          if (o.x1 > x2 || o.x2 < x1 || o.y1 > y2 || o.y2 < y1) continue;
+          out.push(o);
+        }
+      }
+    }
+    return out;
   }
 
   overlapsBuilding(x, y, w, h) {
@@ -207,33 +291,33 @@ export class World {
 
   overlapsRoad(x, y, w, h) {
     for (const r of this.roads) {
-      if (x < r.x + r.w + 24 && x + w > r.x - 24 && y < r.y + r.h + 24 && y + h > r.y - 24) return true;
+      if (x < r.x + r.w + 26 && x + w > r.x - 26 && y < r.y + r.h + 26 && y + h > r.y - 26) return true;
     }
     return false;
   }
 
   buildingAt(x, y) {
     for (const b of this.buildings) {
-      if (x > b.x - 6 && x < b.x + b.w + 6 && y > b.y - 6 && y < b.y + b.h + 6) return b;
+      if (x > b.x - 8 && x < b.x + b.w + 8 && y > b.y - 8 && y < b.y + b.h + 8) return b;
     }
     return null;
   }
 
   inLake(x, y) {
-    return dist(x, y, this.lake.x, this.lake.y) < this.lake.r;
+    return this.inAnyLake(x, y);
   }
 
-  // Push a circular actor out of walls, crates, rocks and trees.
   collide(actor, radius) {
-    const solids = this.walls;
-    for (const w of solids) {
+    const pad = radius + 4;
+    const seg = this._nearWalls || [];
+    const walls = this.nearby('walls', actor.x - pad, actor.y - pad, actor.x + pad, actor.y + pad, seg);
+    for (const w of walls) {
       const nx = Math.max(w.x, Math.min(actor.x, w.x + w.w));
       const ny = Math.max(w.y, Math.min(actor.y, w.y + w.h));
       let dx = actor.x - nx, dy = actor.y - ny;
-      let d2 = dx * dx + dy * dy;
+      const d2 = dx * dx + dy * dy;
       if (d2 < radius * radius) {
         if (d2 === 0) {
-          // Deep inside: push out along the shortest axis.
           const left = actor.x - w.x, right = w.x + w.w - actor.x;
           const top = actor.y - w.y, bottom = w.y + w.h - actor.y;
           const m = Math.min(left, right, top, bottom);
@@ -248,7 +332,9 @@ export class World {
         }
       }
     }
-    for (const c of this.crates) {
+
+    const crates = this.nearby('crates', actor.x - pad, actor.y - pad, actor.x + pad, actor.y + pad, this._nearCrates || (this._nearCrates = []));
+    for (const c of crates) {
       const rx = c.rot ? c.y - c.h / 2 : c.x - c.w / 2;
       const ry = c.rot ? c.y - c.w / 2 : c.y - c.h / 2;
       const rw = c.rot ? c.h : c.w;
@@ -263,7 +349,9 @@ export class World {
         actor.y = ny + (dy / d) * radius;
       }
     }
-    for (const t of this.trees) {
+
+    const trees = this.nearby('trees', actor.x - pad - 40, actor.y - pad - 40, actor.x + pad + 40, actor.y + pad + 40, this._nearTrees || (this._nearTrees = []));
+    for (const t of trees) {
       const dx = actor.x - t.x, dy = actor.y - t.y;
       const rr = t.r * 0.55 + radius;
       const d2 = dx * dx + dy * dy;
@@ -273,7 +361,9 @@ export class World {
         actor.y = t.y + (dy / d) * rr;
       }
     }
-    for (const r of this.rocks) {
+
+    const rocks = this.nearby('rocks', actor.x - pad, actor.y - pad, actor.x + pad, actor.y + pad, this._nearRocks || (this._nearRocks = []));
+    for (const r of rocks) {
       const dx = actor.x - r.x, dy = actor.y - r.y;
       const rr = r.r * 0.8 + radius;
       const d2 = dx * dx + dy * dy;
@@ -283,34 +373,30 @@ export class World {
         actor.y = r.y + (dy / d) * rr;
       }
     }
+
     actor.x = Math.max(radius + 10, Math.min(this.size - radius - 10, actor.x));
     actor.y = Math.max(radius + 10, Math.min(this.size - radius - 10, actor.y));
   }
 
-  // True when a bullet path is stopped by geometry.
   blocksShot(x1, y1, x2, y2) {
-    for (const w of this.walls) {
-      const nx = Math.max(w.x, Math.min(x2, w.x + w.w));
-      const ny = Math.max(w.y, Math.min(y2, w.y + w.h));
-      const dx = x2 - nx, dy = y2 - ny;
-      if (dx * dx + dy * dy < 64) {
-        // inside the expanded wall: check the segment passes through the rect
-        const steps = 8;
-        for (let i = 1; i <= steps; i++) {
-          const t = i / steps;
-          const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
-          if (px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h) return true;
-        }
+    const minX = Math.min(x1, x2) - 6, maxX = Math.max(x1, x2) + 6;
+    const minY = Math.min(y1, y2) - 6, maxY = Math.max(y1, y2) + 6;
+    const walls = this.nearby('walls', minX, minY, maxX, maxY, this._shotWalls || (this._shotWalls = []));
+    for (const w of walls) {
+      for (let i = 1; i <= 6; i++) {
+        const t = i / 6;
+        const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
+        if (px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h) return true;
       }
     }
-    for (const c of this.crates) {
+    const crates = this.nearby('crates', minX, minY, maxX, maxY, this._shotCrates || (this._shotCrates = []));
+    for (const c of crates) {
       const rx = c.rot ? c.y - c.h / 2 : c.x - c.w / 2;
       const ry = c.rot ? c.y - c.w / 2 : c.y - c.h / 2;
       const rw = c.rot ? c.h : c.w;
       const rh = c.rot ? c.w : c.h;
-      const steps = 6;
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
+      for (let i = 1; i <= 5; i++) {
+        const t = i / 5;
         const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
         if (px > rx && px < rx + rw && py > ry && py < ry + rh) return true;
       }
