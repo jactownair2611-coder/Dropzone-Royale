@@ -1,6 +1,6 @@
 # Dropzone Royale
 
-A cartoon top-down battle royale that runs entirely in the browser. Forty participants drop from a battle bus onto an 8000 x 8000 island, loot weapons and chests, chop trees for building material and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
+A cartoon top-down battle royale that runs entirely in the browser. One hundred participants drop from a battle bus onto an irregular 13,000 x 13,000 island, loot weapons and chests, chop trees for building material and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
 
 This is an original game. It is not a copy of, and is not affiliated with, any other battle royale title or its assets.
 
@@ -37,11 +37,11 @@ On touch screens the left half of the screen is a movement stick and the right h
 
 | Mode | Teams | What you get |
 | --- | --- | --- |
-| Solo | 40 teams of 1 | No knockouts, no revives |
-| Duo | 20 teams of 2 | One ally bot, knockouts and revives |
-| Squad | 10 teams of 4 | Three ally bots, knockouts and revives |
+| Solo | 100 teams of 1 | No knockouts, no revives |
+| Duo | 50 duos | One ally bot, knockouts and revives |
+| Squad | 25 squads of 4 | Three ally bots, knockouts and revives |
 
-Every mode fields 40 participants. Ally bots share your team colour, follow a squad target, revive you when you are down and can be revived by holding E next to them. Every squad in the match, yours and the enemy ones, runs the same teamwork code.
+Every mode fields 100 participants. Ally bots share your team colour, follow a squad target, revive you when you are down and can be revived by holding E next to them. Every squad in the match, yours and the enemy ones, runs the same teamwork code.
 
 ## Knockdowns and revives
 
@@ -78,13 +78,13 @@ When a player takes lethal damage while a team mate is still standing, they go d
 
 ## Features
 
-- 40 participants with per-bot drop timing, landmark-aware landing spots, loot runs, strafing, burst fire, healing, cover use, last-known-position tracking and storm rotations.
+- 100 participants with per-bot drop timing, landmark-aware landing spots, loot runs, strafing, burst fire, healing, cover use, last-known-position tracking and storm rotations.
 - Team-aware AI: bots never shoot team mates, share targets through call-outs, break off to revive downed allies, heal between fights, build cover, chop wood, swap guns by range and push when an enemy is reloading.
-- Battle bus crossing the island on a random route, with a minimap route line and free parachute steering.
+- Battle bus crossing the island on a random route over land and sea, with a minimap route line and free parachute steering.
 - Fourteen weapons (pistol, SMG, Uzi, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, sniper, minigun, rocket launcher, grenade launcher) in four rarity tiers that scale damage.
 - Loot on the floor, inside buildings and in golden chests, plus ammo piles and stackable med kits. Ground loot is taken with E, never by walking over it.
-- Eleven named landmarks, roughly 120 buildings with interiors, shipping containers, 850+ trees, rocks, three lakes and connecting roads on an 8000 x 8000 island.
-- Eight storm phases with increasing damage per second, a live countdown, an on-screen edge glow and a minimap circle.
+- Seventeen named landmarks, roughly 180 buildings with interiors, shipping containers, 1000+ trees, rocks, three lakes and connecting roads on an irregular 13,000 x 13,000 island: a generated coastline of bays, peninsulas and a sandy shore, with deep water beyond it that nobody can enter.
+- Eight storm phases scaled to the island with increasing damage per second, a live countdown, an on-screen edge glow and a minimap circle.
 - Kill feed with knocked and eliminated states, damage numbers, hit flashes, muzzle flashes, explosions, screen shake, squad panel and a results screen that reports coins and XP earned.
 - Procedural audio for gunshots, hits, pickups, chests, the storm and the bus.
 - Responsive HUD for desktop and mobile with five weapon slots, a pickaxe slot, med kit count and wood count, plus a debug overlay showing frame rate, bullets and ground loot.

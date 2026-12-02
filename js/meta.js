@@ -89,7 +89,7 @@ function defaults() {
     wins: 0,
     kills: 0,
     damage: 0,
-    bestPlace: 40,
+    bestPlace: 100,
     ownedSkins: ['rookie'],
     equipped: 'rookie',
     ownedGliders: ['classic'],
@@ -219,7 +219,7 @@ export const profile = {
     }
     return gained;
   },
-  addMatch({ kills = 0, damage = 0, place = 40, teams = 40, won = false, seconds = 0 }) {
+  addMatch({ kills = 0, damage = 0, place = 100, teams = 100, won = false, seconds = 0 }) {
     const tierBefore = this.tier();
     const placementBonus = won ? 320 : place <= 3 ? 160 : place <= 10 ? 70 : 20;
     const coins = Math.round(kills * 28 + damage / 12 + placementBonus + (won ? 120 : 0));

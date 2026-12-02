@@ -1,6 +1,7 @@
 import { mulberry32, pick, TAU } from './util.js';
 
-export const WORLD_SIZE = 8000;
+export const WORLD_SIZE = 13000;
+const DESIGN = 8000;
 
 const HOUSE_COLORS = ['#e9d8a6', '#f2c6a0', '#cfe3c0', '#efc9d2', '#cfe0f2', '#f4e3b2'];
 const ROOF_COLORS = ['#c9563f', '#3f7fc9', '#5d9e58', '#a05fb8', '#d99a3a', '#4a8f8b'];
@@ -17,6 +18,12 @@ export const TOWNS = [
   { name: 'Orchard', x: 4827, y: 2733, n: 7, spread: 400 },
   { name: 'Cedar Camp', x: 2230, y: 3040, n: 8, spread: 430 },
   { name: 'Salt Flats', x: 5700, y: 5330, n: 7, spread: 460 },
+  { name: 'North Ridge', x: 4000, y: 1450, n: 9, spread: 520 },
+  { name: 'Old Mill', x: 2650, y: 5150, n: 8, spread: 460 },
+  { name: 'Radio Tower', x: 5350, y: 2900, n: 8, spread: 470 },
+  { name: 'South Quay', x: 4300, y: 6480, n: 9, spread: 520 },
+  { name: 'Trailer Park', x: 1750, y: 5250, n: 8, spread: 480 },
+  { name: 'Lakeview', x: 5680, y: 6300, n: 7, spread: 430 },
 ];
 
 export class World {
@@ -33,11 +40,12 @@ export class World {
     this.lootSpots = [];
     this.chestSpots = [];
     this.pois = [];
+    const K = this.size / DESIGN;
     this.lakes = [
       { x: 6267, y: 1200, r: 690 },
       { x: 1133, y: 7000, r: 333 },
       { x: 2450, y: 6600, r: 210 },
-    ];
+    ].map((l) => ({ x: l.x * K, y: l.y * K, r: l.r * K }));
     this.lake = this.lakes[0];
     this.roads = [
       { x: 0, y: 3840, w: this.size, h: 320 },
@@ -53,12 +61,76 @@ export class World {
       { x: 5400, y: 2533, w: 200, h: 1333 },
       { x: 2000, y: 2200, w: 200, h: 1200 },
       { x: 4700, y: 4700, w: 1400, h: 200 },
-    ];
+    ].map((r) => ({ x: r.x * K, y: r.y * K, w: r.w * K, h: r.h * K }));
     this.grid = { walls: new Map(), crates: new Map(), trees: new Map(), rocks: new Map() };
     this.cell = 200;
     this._stamp = 0;
+    this.buildCoast();
     this.generate();
     this.buildGrid();
+  }
+
+  // The island is a star-shaped blob: one radius per angle, so the outline
+  // bends, bulges and cuts in without ever folding over itself.
+  buildCoast() {
+    const N = 320;
+    this.coastN = N;
+    this.coastBase = this.size * 0.40;
+    const ph = [this.rr(0, TAU), this.rr(0, TAU), this.rr(0, TAU), this.rr(0, TAU)];
+    this.coastPhase = ph;
+    const table = new Float32Array(N);
+    const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
+      let k = 1
+        + 0.065 * Math.sin(3 * a + ph[0])
+        + 0.05 * Math.sin(5 * a + ph[1])
+        + 0.035 * Math.sin(8 * a + ph[2])
+        + 0.022 * Math.sin(13 * a + ph[3]);
+      const pen = wrap(a - ph[0] * 0.41);
+      k += 0.055 * Math.exp(-(pen * pen) / 0.05);
+      const bay = wrap(a - (ph[1] * 0.63 + 1.9));
+      k -= 0.095 * Math.exp(-(bay * bay) / 0.09);
+      table[i] = this.coastBase * Math.max(0.62, k);
+    }
+    this.coastTable = table;
+    this.coast = this.coastPoly(0);
+    this.coastShallow = this.coastPoly(-190);
+    this.coastGrass = this.coastPoly(210);
+    this.coastSand = this.coast;
+  }
+
+  coastPoly(pad) {
+    const N = this.coastN, c = this.size / 2, out = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
+      const r = Math.max(90, this.coastTable[i] - pad);
+      out.push({ x: c + Math.cos(a) * r, y: c + Math.sin(a) * r });
+    }
+    return out;
+  }
+
+  radiusAt(a) {
+    const N = this.coastN;
+    let f = (a / TAU) * N;
+    f = ((f % N) + N) % N;
+    const i = Math.floor(f), j = (i + 1) % N;
+    return this.coastTable[i] + (this.coastTable[j] - this.coastTable[i]) * (f - i);
+  }
+
+  isLand(x, y, margin = 0) {
+    const c = this.size / 2;
+    const dx = x - c, dy = y - c;
+    return Math.sqrt(dx * dx + dy * dy) <= this.radiusAt(Math.atan2(dy, dx)) - margin;
+  }
+
+  landClamp(x, y, margin = 0) {
+    const c = this.size / 2;
+    const dx = x - c, dy = y - c;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const max = Math.max(140, this.radiusAt(Math.atan2(dy, dx)) - margin);
+    if (d <= max) return { x, y };
+    return { x: c + (dx / d) * max, y: c + (dy / d) * max };
   }
 
   rr(a, b) { return a + this.rng() * (b - a); }
@@ -142,14 +214,18 @@ export class World {
   }
 
   generate() {
+    const K = this.size / DESIGN;
     for (const town of TOWNS) {
-      this.pois.push({ name: town.name, x: town.x, y: town.y, r: town.spread + 150 });
+      const spot = this.landClamp(town.x * K, town.y * K, 620);
+      const spread = town.spread * K;
+      this.pois.push({ name: town.name, x: spot.x, y: spot.y, r: spread + 150, spread });
       let placed = 0;
       let attempts = 0;
       while (placed < town.n && attempts < 260) {
         attempts++;
-        const bx = town.x + this.rr(-town.spread, town.spread);
-        const bz = town.y + this.rr(-town.spread, town.spread);
+        const bx = spot.x + this.rr(-spread, spread);
+        const bz = spot.y + this.rr(-spread, spread);
+        if (!this.isLand(bx, bz, 240)) continue;
         const big = this.rng() < 0.22;
         const w = big ? this.rr(180, 250) : this.rr(110, 160);
         const h = big ? this.rr(140, 200) : this.rr(100, 150);
@@ -169,8 +245,8 @@ export class World {
     for (let i = 0; i < 34; i++) {
       let tries = 0;
       while (tries++ < 60) {
-        const bx = this.rr(320, this.size - 320);
-        const bz = this.rr(320, this.size - 320);
+        const raw = this.landClamp(this.rr(200, this.size - 200), this.rr(200, this.size - 200), 340);
+        const bx = raw.x, bz = raw.y;
         if (this.nearLake(bx, bz, 160)) continue;
         if (this.overlapsBuilding(bx - 170, bz - 150, 340, 300)) continue;
         if (this.overlapsRoad(bx - 130, bz - 120, 260, 240)) continue;
@@ -180,10 +256,12 @@ export class World {
     }
 
     // Shipping containers around the depot and the harbor.
-    for (const hub of [{ x: 6027, y: 6133, n: 26, s: 600 }, { x: 6867, y: 4027, n: 18, s: 450 }]) {
+    for (const raw of [{ x: 6027, y: 6133, n: 32, s: 600 }, { x: 6867, y: 4027, n: 24, s: 450 }]) {
+      const hub = { x: raw.x * K, y: raw.y * K, n: raw.n, s: raw.s * K };
       for (let i = 0; i < hub.n; i++) {
         const x = hub.x + this.rr(-hub.s, hub.s);
         const z = hub.y + this.rr(-hub.s, hub.s);
+        if (!this.isLand(x, z, 200)) continue;
         if (this.overlapsBuilding(x - 70, z - 50, 140, 100)) continue;
         if (this.nearLake(x, z, 20)) continue;
         const w = 84, h = 44;
@@ -196,47 +274,49 @@ export class World {
       }
     }
 
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1500; i++) {
       const x = this.rr(110, this.size - 110);
       const y = this.rr(110, this.size - 110);
+      if (!this.isLand(x, y, 170)) continue;
       if (this.nearLake(x, y, 70)) continue;
       if (this.overlapsBuilding(x - 44, y - 44, 88, 88)) continue;
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
       this.trees.push({ x, y, r: this.rr(20, 32), tone: this.rng() });
     }
-    for (let i = 0; i < 480; i++) {
+    for (let i = 0; i < 800; i++) {
       const x = this.rr(70, this.size - 70);
       const y = this.rr(70, this.size - 70);
+      if (!this.isLand(x, y, 120)) continue;
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
       if (this.nearLake(x, y, 40)) continue;
       this.bushes.push({ x, y, r: this.rr(14, 26), tone: this.rng() });
     }
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 520; i++) {
       const x = this.rr(90, this.size - 90);
       const y = this.rr(90, this.size - 90);
+      if (!this.isLand(x, y, 80)) continue;
       if (this.overlapsBuilding(x - 34, y - 34, 68, 68)) continue;
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
       if (this.nearLake(x, y, 30)) continue;
       this.rocks.push({ x, y, r: this.rr(14, 28), tone: this.rng() });
     }
 
-    for (let i = 0; i < 700; i++) {
+    for (let i = 0; i < 1400; i++) {
       const x = this.rr(220, this.size - 220);
       const y = this.rr(220, this.size - 220);
+      if (!this.isLand(x, y, 170)) continue;
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
       if (this.nearLake(x, y, 40)) continue;
       this.lootSpots.push({ x, y, indoor: false });
     }
 
-    // Dense tree line around the island edge.
-    for (let i = 0; i < 300; i++) {
-      const t = i / 300;
-      const side = i % 4;
-      const pad = this.rr(24, 130);
-      const along = t * this.size;
-      const p = side === 0 ? { x: along, y: pad } : side === 1 ? { x: this.size - pad, y: along }
-        : side === 2 ? { x: along, y: this.size - pad } : { x: pad, y: along };
-      this.trees.push({ x: p.x, y: p.y, r: this.rr(22, 32), tone: this.rng() });
+    // Dense tree line that follows the coastline.
+    const c = this.size / 2;
+    const ringN = 620;
+    for (let i = 0; i < ringN; i++) {
+      const a = (i / ringN) * TAU + this.rr(-0.005, 0.005);
+      const r = this.radiusAt(a) - this.rr(150, 320);
+      this.trees.push({ x: c + Math.cos(a) * r, y: c + Math.sin(a) * r, r: this.rr(22, 32), tone: this.rng() });
     }
   }
 
@@ -417,6 +497,16 @@ export class World {
 
     actor.x = Math.max(radius + 10, Math.min(this.size - radius - 10, actor.x));
     actor.y = Math.max(radius + 10, Math.min(this.size - radius - 10, actor.y));
+
+    // Nobody swims: the shoreline pushes actors back and lets them slide along it.
+    const cx = this.size / 2, cy = this.size / 2;
+    const dx = actor.x - cx, dy = actor.y - cy;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    const limit = this.radiusAt(Math.atan2(dy, dx)) - Math.max(radius, 14);
+    if (d > limit) {
+      actor.x = cx + (dx / d) * limit;
+      actor.y = cy + (dy / d) * limit;
+    }
   }
 
   blocksShot(x1, y1, x2, y2) {

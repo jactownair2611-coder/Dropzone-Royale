@@ -8,20 +8,20 @@ import { updateBot } from './bots.js';
 import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
 
 const STORM_PHASES = [
-  { wait: 48, shrink: 30, radius: 3450, dps: 1 },
-  { wait: 30, shrink: 24, radius: 2450, dps: 2 },
-  { wait: 26, shrink: 20, radius: 1650, dps: 4 },
-  { wait: 22, shrink: 16, radius: 1080, dps: 6 },
-  { wait: 18, shrink: 14, radius: 660, dps: 9 },
-  { wait: 16, shrink: 12, radius: 360, dps: 12 },
-  { wait: 14, shrink: 10, radius: 160, dps: 16 },
-  { wait: 12, shrink: 10, radius: 60, dps: 20 },
+  { wait: 52, shrink: 30, radius: 0.431, dps: 1 },
+  { wait: 32, shrink: 24, radius: 0.306, dps: 2 },
+  { wait: 28, shrink: 20, radius: 0.206, dps: 4 },
+  { wait: 24, shrink: 16, radius: 0.135, dps: 6 },
+  { wait: 20, shrink: 14, radius: 0.0825, dps: 9 },
+  { wait: 18, shrink: 12, radius: 0.045, dps: 12 },
+  { wait: 16, shrink: 10, radius: 0.02, dps: 16 },
+  { wait: 14, shrink: 10, radius: 0.0075, dps: 20 },
 ];
 
 export const MODES = {
-  solo: { id: 'solo', name: 'Solo', teamSize: 1, blurb: '40 players, no help' },
-  duo: { id: 'duo', name: 'Duo', teamSize: 2, blurb: 'You and one ally bot' },
-  squad: { id: 'squad', name: 'Squad', teamSize: 4, blurb: 'You and three ally bots' },
+  solo: { id: 'solo', name: 'Solo', teamSize: 1, blurb: '100 players, no help' },
+  duo: { id: 'duo', name: 'Duo', teamSize: 2, blurb: '50 duos, one ally bot' },
+  squad: { id: 'squad', name: 'Squad', teamSize: 4, blurb: '25 squads, three ally bots' },
 };
 
 export const TEAM_COLORS = [
@@ -107,11 +107,11 @@ export class Game {
     this.bus.path = path;
     this.bus.angle = path.angle;
     this.bus.t = 0;
-    this.bus.dur = 68;
+    this.bus.dur = 84;
     this.bus.x = path.sx;
     this.bus.y = path.sy;
 
-    const totalPlayers = 40;
+    const totalPlayers = 100;
     const teamCount = Math.ceil(totalPlayers / teamSize);
     const teamOf = (i) => Math.floor(i / teamSize);
 
@@ -153,23 +153,30 @@ export class Game {
           const d = dist(jx, jy, q.x, q.y);
           if (d < bestD) { bestD = d; poi = q; }
         }
-        b.landX = clamp(poi.x + rand(poi.spread ?? 300, -(poi.spread ?? 300)), 250, S - 250);
-        b.landY = clamp(poi.y + rand(poi.spread ?? 300, -(poi.spread ?? 300)), 250, S - 250);
+        const spot = this.world.landClamp(
+          poi.x + rand(poi.spread ?? 300, -(poi.spread ?? 300)),
+          poi.y + rand(poi.spread ?? 300, -(poi.spread ?? 300)), 260,
+        );
+        b.landX = spot.x;
+        b.landY = spot.y;
       } else {
-        b.landX = clamp(jx + rand(900, -900), 250, S - 250);
-        b.landY = clamp(jy + rand(900, -900), 250, S - 250);
+        const spot = this.world.landClamp(jx + rand(900, -900), jy + rand(900, -900), 260);
+        b.landX = spot.x;
+        b.landY = spot.y;
       }
       if (!ally) {
         // Squads drop together on one spot.
         const mate = this.actors.find((a) => a.team === team);
         if (mate && mate.landX != null) {
-          b.landX = clamp(mate.landX + rand(280, -280), 250, S - 250);
-          b.landY = clamp(mate.landY + rand(280, -280), 250, S - 250);
+          const spot = this.world.landClamp(mate.landX + rand(280, -280), mate.landY + rand(280, -280), 240);
+          b.landX = spot.x;
+          b.landY = spot.y;
         }
       }
       if (ally) {
-        b.landX = clamp(this.player.landX || b.landX, 300, S - 300);
-        b.landY = clamp(this.player.landY || b.landY, 300, S - 300);
+        const spot = this.world.landClamp(this.player.landX || b.landX, this.player.landY || b.landY, 260);
+        b.landX = spot.x;
+        b.landY = spot.y;
         // Squad mates hit the ground with a sidearm so they can cover you.
         b.weapons[0] = makeWeapon('pistol', rollRarity(0, 0.02));
         b.slot = 0;
@@ -196,12 +203,14 @@ export class Game {
     }
 
     this.storm = {
-      cx: S / 2, cy: S / 2, radius: S * 0.565, phase: -1, state: 'wait',
-      timer: STORM_PHASES[0].wait, dps: 1, tx: S / 2, ty: S / 2, r0: S * 0.565,
+      cx: S / 2, cy: S / 2, radius: S * 0.6, phase: -1, state: 'wait',
+      timer: STORM_PHASES[0].wait, dps: 1, tx: S / 2, ty: S / 2, r0: S * 0.6,
     };
     this.cam.x = this.bus.x;
     this.cam.y = this.bus.y;
     this.spawnLoot();
+    this.buildItemGrid();
+    this.itemGridT = 0.25;
   }
 
   spawnLoot() {
@@ -228,9 +237,8 @@ export class Game {
     for (const poi of world.pois) {
       for (let i = 0; i < 5; i++) {
         const a = rand(TAU), r = rand(poi.r * 0.7, 50);
-        const x = clamp(poi.x + Math.cos(a) * r, 140, world.size - 140);
-        const y = clamp(poi.y + Math.sin(a) * r, 140, world.size - 140);
-        this.items.push({ kind: 'weapon', x, y, weap: makeWeapon(weightedWeapon(), rollRarity(0, 0.18)), bob: rand(TAU) });
+        const spot = world.landClamp(poi.x + Math.cos(a) * r, poi.y + Math.sin(a) * r, 150);
+        this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), rollRarity(0, 0.18)), bob: rand(TAU) });
       }
     }
   }
@@ -253,8 +261,9 @@ export class Game {
       }
     }
     if (actor.isAlly && this.player.state !== 'bus') {
-      actor.landX = clamp(this.player.x + rand(230, -230), 300, this.world.size - 300);
-      actor.landY = clamp(this.player.y + rand(230, -230), 300, this.world.size - 300);
+      const spot = this.world.landClamp(this.player.x + rand(230, -230), this.player.y + rand(230, -230), 220);
+      actor.landX = spot.x;
+      actor.landY = spot.y;
     }
   }
 
@@ -326,6 +335,11 @@ export class Game {
 
   update(dt) {
     this.time += dt;
+    this.itemGridT = (this.itemGridT || 0) - dt;
+    if (this.itemGridT <= 0) {
+      this.itemGridT = 0.25;
+      this.buildItemGrid();
+    }
     if (this.over) { this.updateEffects(dt); return; }
 
     if (this.bus.t < this.bus.dur) {
@@ -467,14 +481,20 @@ export class Game {
         s.state = 'shrink';
         s.timer = phase.shrink;
         s.r0 = s.radius;
-        const maxOff = Math.max(0, s.radius - phase.radius);
+        const target = phase.radius * this.world.size;
+        const maxOff = Math.max(0, s.radius - target);
         const a = rand(TAU);
-        s.tx = clamp(s.cx + Math.cos(a) * rand(maxOff, maxOff * 0.25), 300, this.world.size - 300);
-        s.ty = clamp(s.cy + Math.sin(a) * rand(maxOff, maxOff * 0.25), 300, this.world.size - 300);
+        const spot = this.world.landClamp(
+          s.cx + Math.cos(a) * rand(maxOff, maxOff * 0.25),
+          s.cy + Math.sin(a) * rand(maxOff, maxOff * 0.25),
+          Math.min(900, target * 0.4),
+        );
+        s.tx = spot.x;
+        s.ty = spot.y;
       }
     } else if (s.state === 'shrink' && phase) {
       const k = 1 - clamp(s.timer / phase.shrink, 0, 1);
-      s.radius = lerp(s.r0, phase.radius, k);
+      s.radius = lerp(s.r0, phase.radius * this.world.size, k);
       s.cx = lerp(s.cx, s.tx, Math.min(1, dt * 0.9));
       s.cy = lerp(s.cy, s.ty, Math.min(1, dt * 0.9));
       if (s.timer <= 0) {
@@ -483,7 +503,7 @@ export class Game {
         const next = STORM_PHASES[s.phase + 1];
         s.timer = next ? next.wait : 9999;
         s.dps = STORM_PHASES[s.phase].dps;
-        s.radius = STORM_PHASES[s.phase].radius;
+        s.radius = STORM_PHASES[s.phase].radius * this.world.size;
         s.cx = s.tx;
         s.cy = s.ty;
       }
@@ -527,10 +547,36 @@ export class Game {
     this.killfeed = this.killfeed.filter((k) => k.life > 0).slice(-5);
   }
 
+  // Loot is bucketed by 220 px cells so a hundred bots do not scan a thousand
+  // items each frame.
+  buildItemGrid() {
+    const cell = this.itemCell = 220;
+    const g = this.itemGrid = new Map();
+    for (const it of this.items) {
+      if (it.taken) continue;
+      const k = Math.floor(it.x / cell) + ':' + Math.floor(it.y / cell);
+      const arr = g.get(k);
+      if (arr) arr.push(it); else g.set(k, [it]);
+    }
+  }
+
   pickupFor(a) {
     if (a.isBot === false) return;
     if (a.state !== 'ground' || !a.alive || a.downed) return;
-    for (const it of this.items) {
+    if (!this.itemGrid) this.buildItemGrid();
+    const cell = this.itemCell;
+    const acx = Math.floor(a.x / cell), acy = Math.floor(a.y / cell);
+    for (let gx = acx - 1; gx <= acx + 1; gx++) {
+      for (let gy = acy - 1; gy <= acy + 1; gy++) {
+        const bucket = this.itemGrid.get(gx + ':' + gy);
+        if (!bucket) continue;
+        this.pickupFromBucket(a, bucket);
+      }
+    }
+  }
+
+  pickupFromBucket(a, bucket) {
+    for (const it of bucket) {
       if (it.taken) continue;
       const reach = it.giftTo ? (it.giftTo === a ? 90 : 32) : (a.isBot ? 32 : 36);
       if (dist(a.x, a.y, it.x, it.y) > reach) continue;

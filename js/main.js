@@ -75,7 +75,7 @@ function refreshMeta() {
   ui.careerMatches.textContent = String(profile.matches);
   ui.careerWins.textContent = String(profile.wins);
   ui.careerKills.textContent = String(profile.kills);
-  ui.careerBest.textContent = profile.bestPlace >= 40 ? '-' : `#${profile.bestPlace}`;
+  ui.careerBest.textContent = profile.bestPlace >= 100 ? '-' : `#${profile.bestPlace}`;
 }
 
 function itemSwatch(kind, item) {

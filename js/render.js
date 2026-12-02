@@ -31,6 +31,13 @@ export class Renderer {
     this.zoom = clamp(Math.min(w / 1420, h / 845), 0.5, 1.35);
   }
 
+  polyPath(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+  }
+
   buildWorld(world) {
     if (this.world === world && this.miniTerrain) return;
     this.world = world;
@@ -41,8 +48,28 @@ export class Renderer {
     c.height = M;
     const x = c.getContext('2d');
     const k = M / world.size;
-    x.fillStyle = '#6fb84c';
+    x.fillStyle = '#17618a';
     x.fillRect(0, 0, M, M);
+    if (world.coast) {
+      const mini = (pts) => {
+        x.beginPath();
+        x.moveTo(pts[0].x * k, pts[0].y * k);
+        for (let i = 1; i < pts.length; i++) x.lineTo(pts[i].x * k, pts[i].y * k);
+        x.closePath();
+      };
+      mini(world.coastShallow);
+      x.fillStyle = '#2b8fb2';
+      x.fill();
+      mini(world.coast);
+      x.fillStyle = '#e7d7a8';
+      x.fill();
+      mini(world.coastGrass);
+      x.fillStyle = '#6fb84c';
+      x.fill();
+      x.save();
+      mini(world.coastGrass);
+      x.clip();
+    }
     for (const p of world.pois) {
       x.fillStyle = 'rgba(206,178,126,0.55)';
       x.beginPath();
@@ -67,6 +94,7 @@ export class Renderer {
       x.fillStyle = b.roofColor;
       x.fillRect(b.x * k, b.y * k, Math.max(2, b.w * k), Math.max(2, b.h * k));
     }
+    if (world.coast) x.restore();
     this.miniTerrain = c;
   }
 
@@ -116,6 +144,30 @@ export class Renderer {
     const y0 = Math.floor(view.y / tile) * tile;
     const x1 = view.x + view.w;
     const y1 = view.y + view.h;
+
+    ctx.fillStyle = '#17618a';
+    ctx.fillRect(view.x, view.y, view.w, view.h);
+    if (world.coast) {
+      this.polyPath(ctx, world.coastShallow);
+      ctx.fillStyle = '#2b8fb2';
+      ctx.fill();
+      this.polyPath(ctx, world.coast);
+      ctx.fillStyle = '#e7d7a8';
+      ctx.fill();
+      this.polyPath(ctx, world.coast);
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      this.polyPath(ctx, world.coastGrass);
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    ctx.save();
+    if (world.coastGrass) {
+      this.polyPath(ctx, world.coastGrass);
+      ctx.clip();
+    }
     for (let ty = y0; ty <= y1; ty += tile) {
       for (let tx = x0; tx <= x1; tx += tile) {
         const n = hash2(tx / tile, ty / tile, 7);
@@ -233,6 +285,8 @@ export class Renderer {
       ctx.fill();
     }
 
+    ctx.restore();
+
     ctx.textAlign = 'center';
     ctx.font = '700 34px "Baloo 2", system-ui, sans-serif';
     for (const p of world.pois) {
@@ -250,7 +304,7 @@ export class Renderer {
     this.t += 0.016;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#2c6b2f';
+    ctx.fillStyle = '#17618a';
     ctx.fillRect(0, 0, w, h);
 
     const cam = game.cam;
