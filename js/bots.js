@@ -691,6 +691,17 @@ function decideGoalRaw(bot, game) {
     }
   }
 
+  // A squad ping outranks looting: walk to the mark and look around it.
+  const ping = game.pings && game.pings.find((q) => q.kind === 'move' && q.t < 6);
+  if (ping && bot.team === game.player.team && bot.weaponCount() > 0) {
+    const d = dist(bot.x, bot.y, ping.x, ping.y);
+    if (d > 110) {
+      bot.goal = { x: ping.x + rand(70, -70), y: ping.y + rand(70, -70) };
+      bot.goalT = rand(1.6, 2.6);
+      return;
+    }
+  }
+
   if (bot.lootGoal && !bot.lootGoal.taken) {
     const d = dist(bot.x, bot.y, bot.lootGoal.x, bot.lootGoal.y);
     if (d < 34) { bot.lootGoal = null; bot.lastWeaponT = game.time; }

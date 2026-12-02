@@ -42,7 +42,7 @@ export class Renderer {
     if (this.world === world && this.miniTerrain) return;
     this.world = world;
     this.chunks.clear();
-    const M = 320;
+    const M = 640;
     const c = document.createElement('canvas');
     c.width = M;
     c.height = M;
@@ -319,6 +319,7 @@ export class Renderer {
     const view = { x: sx - vw / 2, y: sy - vh / 2, w: vw, h: vh };
 
     this.drawTerrain(ctx, game.world, view);
+    this.drawPings(ctx, game, view);
 
     this.drawItems(ctx, game, view);
     this.drawSolids(ctx, game, view);
@@ -330,6 +331,38 @@ export class Renderer {
     ctx.restore();
     this.drawStorm(ctx, game, sx, sy, zoom);
     this.drawMinimap(game);
+  }
+
+  drawPings(ctx, game, view) {
+    for (const pg of game.pings) {
+      if (pg.x < view.x - 120 || pg.x > view.x + view.w + 120) continue;
+      if (pg.y < view.y - 120 || pg.y > view.y + view.h + 120) continue;
+      const col = pg.kind === 'danger' ? '#ff4d6d' : '#ffd23f';
+      const k = pg.t / pg.life;
+      ctx.save();
+      ctx.globalAlpha = 1 - k * 0.45;
+      const ring = 26 + Math.sin(pg.t * 4) * 4 + k * 16;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(pg.x, pg.y, ring, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.35 * (1 - k);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(pg.x, pg.y, ring, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1 - k * 0.45;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(pg.x, pg.y - 16);
+      ctx.lineTo(pg.x + 12, pg.y + 8);
+      ctx.lineTo(pg.x, pg.y + 3);
+      ctx.lineTo(pg.x - 12, pg.y + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   drawItems(ctx, game, view) {
@@ -1082,6 +1115,109 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawBigMap(game) {
+    const cv = this.bigmap;
+    if (!cv || !this.miniTerrain) return;
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const scale = W / game.world.size;
+    if (!this.bigBase) {
+      const base = document.createElement('canvas');
+      base.width = W; base.height = H;
+      const bx = base.getContext('2d');
+      bx.drawImage(this.miniTerrain, 0, 0, W, H);
+      bx.textAlign = 'center';
+      bx.font = '700 15px "Baloo 2", system-ui, sans-serif';
+      for (const poi of game.world.pois) {
+        bx.fillStyle = 'rgba(24,16,34,0.6)';
+        bx.fillText(poi.name, poi.x * scale, poi.y * scale - 3);
+        bx.fillStyle = 'rgba(255,248,232,0.9)';
+        bx.fillText(poi.name, poi.x * scale, poi.y * scale - 5);
+      }
+      this.bigBase = base;
+    }
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(this.bigBase, 0, 0);
+
+    const s = game.storm;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.arc(s.cx * scale, s.cy * scale, s.radius * scale, 0, TAU, true);
+    ctx.fillStyle = 'rgba(92,44,150,0.42)';
+    ctx.fill('evenodd');
+    ctx.beginPath();
+    ctx.arc(s.cx * scale, s.cy * scale, s.radius * scale, 0, TAU);
+    ctx.strokeStyle = 'rgba(210,160,255,0.95)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+
+    if (game.bus.path && game.bus.t < game.bus.dur) {
+      const b = game.bus;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,210,63,0.9)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.moveTo(b.path.sx * scale, b.path.sy * scale);
+      ctx.lineTo(b.path.ex * scale, b.path.ey * scale);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.arc(b.x * scale, b.y * scale, 6, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const pg of game.pings || []) {
+      const col = pg.kind === 'danger' ? '#ff4d6d' : '#ffd23f';
+      const k = pg.t / pg.life;
+      ctx.save();
+      ctx.globalAlpha = 1 - k * 0.4;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(pg.x * scale, pg.y * scale, 6 + k * 10, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(pg.x * scale, pg.y * scale, 4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const a of game.actors) {
+      if (!a.alive || a === game.player || a.state === 'bus' || a.team !== game.player.team) continue;
+      ctx.fillStyle = a.downed ? '#ff4d6d' : TEAM_COLORS[a.team % TEAM_COLORS.length];
+      ctx.beginPath();
+      ctx.arc(a.x * scale, a.y * scale, 6, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20,14,34,0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    const p = game.player;
+    if (p.alive && p.state !== 'bus') {
+      ctx.save();
+      ctx.translate(p.x * scale, p.y * scale);
+      ctx.rotate(p.aim);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-7, -7);
+      ctx.lineTo(-7, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#241b3a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   drawMinimap(game) {
     const ctx = this.miniCtx;
     if (!ctx || !this.miniTerrain) return;
@@ -1131,6 +1267,23 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(20,14,34,0.6)';
       ctx.lineWidth = 1;
       ctx.stroke();
+    }
+
+    for (const pg of game.pings || []) {
+      const age = pg.t / pg.life;
+      const col = pg.kind === 'danger' ? '#ff4d6d' : '#ffd23f';
+      ctx.save();
+      ctx.globalAlpha = 1 - age * 0.5;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(pg.x * scale, pg.y * scale, 3 + age * 5, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(pg.x * scale, pg.y * scale, 1.6, 0, TAU);
+      ctx.fill();
+      ctx.restore();
     }
 
     const p = game.player;

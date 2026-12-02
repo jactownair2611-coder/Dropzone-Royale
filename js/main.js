@@ -43,6 +43,7 @@ const ui = {
   shopTitle: el('shopTitle'), shopSub: el('shopSub'), shopMsg: el('shopMsg'),
   shopCats: el('shopCats'), lockerCats: el('lockerCats'),
   panelShop: el('panelShop'), panelLocker: el('panelLocker'), panelPass: el('panelPass'),
+  bigmap: el('bigmap'), bigmapCanvas: el('bigmapCanvas'),
 };
 
 const input = {
@@ -254,6 +255,7 @@ function startMatch() {
 
 function endMatch() {
   if (phase === 'end') return;
+  showBigMap(false);
   phase = 'end';
   const res = game.finishMatch(game.won ? 1 : game.aliveTeams() + 1);
   const earned = profile.addMatch(res);
@@ -290,6 +292,7 @@ function toMenu() {
 }
 
 function togglePause() {
+  showBigMap(false);
   if (phase !== 'playing') return;
   paused = !paused;
   ui.pause.classList.toggle('hidden', !paused);
@@ -309,6 +312,22 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'm') { sfx.setMuted(!sfx.muted); game.toast(sfx.muted ? 'Muted' : 'Sound on'); return; }
+  if (k === 'tab') {
+    e.preventDefault();
+    if (phase === 'playing' && !paused) showBigMap(true);
+    return;
+  }
+  if (k === 'g' && phase === 'playing' && !paused) {
+    const p = game.player;
+    if (p.state === 'ground' && p.alive && !p.downed) {
+      const wx = game.cam.x + (input.mouse.x - renderer.w / 2) / renderer.zoom;
+      const wy = game.cam.y + (input.mouse.y - renderer.h / 2) / renderer.zoom;
+      game.addPing(wx, wy, 'move');
+      game.toast('Squad ping set');
+      game.sfx.pickup(0);
+    }
+    return;
+  }
   if (phase !== 'playing' || paused) return;
   input.keys.add(k);
   const p = game.player;
@@ -342,8 +361,19 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  input.keys.delete(e.key.toLowerCase());
+  const k = e.key.toLowerCase();
+  input.keys.delete(k);
+  if (k === 'tab') showBigMap(false);
 });
+
+function showBigMap(on) {
+  if (!ui.bigmap) return;
+  ui.bigmap.classList.toggle('hidden', !on);
+  if (on) {
+    renderer.resize();
+    renderer.drawBigMap(game);
+  }
+}
 
 canvas.addEventListener('mousemove', (e) => {
   input.mouse.x = e.clientX;
@@ -637,6 +667,13 @@ function frame(now) {
     updateHud();
     positionCrosshair();
   }
+  if (ui.bigmap && !ui.bigmap.classList.contains('hidden')) {
+    const now = performance.now();
+    if (now - (ui.bigmapT || 0) > 90) {
+      ui.bigmapT = now;
+      renderer.drawBigMap(game);
+    }
+  }
   ui.debug.textContent = `FPS ${fps} · ${game.aliveCount()} alive · ${game.bullets.length} bullets · ${game.items.length} loot`;
 
   requestAnimationFrame(frame);
@@ -673,9 +710,12 @@ ui.modeRow.addEventListener('click', (e) => {
 window.addEventListener('resize', () => renderer.resize());
 
 // Debug hooks used by automated play-testing.
+if (ui.bigmapCanvas) renderer.bigmap = ui.bigmapCanvas;
+
 window.__game = game;
 window.__renderer = renderer;
 window.__profile = profile;
+window.showBigMap = showBigMap;
 window.advanceTime = (ms) => {
   let left = ms;
   while (left > 0) {

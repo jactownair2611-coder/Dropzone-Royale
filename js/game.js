@@ -68,6 +68,7 @@ export class Game {
     this.result = null;
     this.teams = [];
     this.reviveHint = null;
+    this.pings = [];
   }
 
   newMatch(mode = 'solo', presetSkin = null, opts = {}) {
@@ -194,6 +195,7 @@ export class Game {
       for (let m = 0; m < teamSize; m++) spawnBot(t, false);
     }
     this.teams = teamCount;
+    this.pings = [];
 
     // Every squad picks a leader at random; the player is only sometimes it.
     this.teamLeaders = {};
@@ -284,6 +286,19 @@ export class Game {
     });
   }
 
+  // Squad marks: a move ping tells allies where to go, a danger ping warns
+  // about a knocked team mate.
+  addPing(x, y, kind = 'move') {
+    const ping = {
+      x: clamp(x, 120, this.world.size - 120),
+      y: clamp(y, 120, this.world.size - 120),
+      kind, t: 0, life: kind === 'danger' ? 7 : 9,
+    };
+    this.pings.push(ping);
+    if (this.pings.length > 6) this.pings.shift();
+    return ping;
+  }
+
   shake(n) { this.cam.shake = Math.min(18, this.cam.shake + n); }
   crosshairKick(k) { this.crosshairPulse = Math.min(18, this.crosshairPulse + k * 2); }
   toast(text) { this.toastText = text; this.toastT = 1.8; }
@@ -339,6 +354,15 @@ export class Game {
     if (this.itemGridT <= 0) {
       this.itemGridT = 0.25;
       this.buildItemGrid();
+    }
+    if (this.pings.length) {
+      let write = 0;
+      for (let i = 0; i < this.pings.length; i++) {
+        const pg = this.pings[i];
+        pg.t += dt;
+        if (pg.t < pg.life) this.pings[write++] = pg;
+      }
+      this.pings.length = write;
     }
     if (this.over) { this.updateEffects(dt); return; }
 
@@ -834,6 +858,7 @@ export class Game {
       return;
     }
     victim.downed = true;
+    if (victim.team === this.player.team && victim !== this.player) this.addPing(victim.x, victim.y, 'danger');
     victim.bleed = 45;
     victim.hp = 0;
     victim.healT = 0;

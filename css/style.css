@@ -528,3 +528,21 @@ button.ghost.small { padding: 8px 12px; font-size: 12px; border-radius: 9px; box
   margin-left: 4px;
   vertical-align: 1px;
 }
+
+#bigmap {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: rgba(20, 14, 32, 0.74); z-index: 60;
+}
+#bigmap.hidden { display: none; }
+#bigmap canvas {
+  width: min(82vh, 82vw); height: min(82vh, 82vw);
+  border-radius: 18px; border: 4px solid rgba(255, 248, 232, 0.9);
+  box-shadow: 0 12px 0 rgba(36, 27, 58, 0.35); background: #17618a;
+}
+.bigmap-hint {
+  position: absolute; bottom: 3.5vh; font-weight: 800; font-size: 12px;
+  letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 248, 232, 0.72);
+}
+@media (max-width: 720px) {
+  #bigmap canvas { width: 92vw; height: 92vw; }
+}

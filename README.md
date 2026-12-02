@@ -28,6 +28,8 @@ python3 -m http.server 8000
 | Q | Drop the equipped gun |
 | F | Build a wall from wood |
 | H | Use a med kit from the stack |
+| G | Ping the spot under your cursor for your squad |
+| Tab (hold) | Full island map with storm ring, bus route, squad markers and pings |
 | Esc | Pause |
 | M | Mute |
 
@@ -54,6 +56,8 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - Press 6 for the pickaxe. Three swings fell a tree and give 30 wood.
 - Press F to spend 25 wood on a wall, 320 health, placed in front of your aim. Walls block shots and movement until they break.
 - Q drops the equipped gun so a team mate can take it.
+- Hold Tab for the full island map: terrain, storm ring, bus route, landmark names, squad markers, your arrow and active pings. It pauses nothing and closes on release.
+- G marks the ground under your cursor. The mark shows on the minimap, in the world and on the full map for nine seconds, and your squad walks to it. A knocked team mate drops a red danger ping automatically.
 
 ## Squad behaviour
 
@@ -79,6 +83,7 @@ When a player takes lethal damage while a team mate is still standing, they go d
 ## Features
 
 - 100 participants with per-bot drop timing, landmark-aware landing spots, loot runs, strafing, burst fire, healing, cover use, last-known-position tracking and storm rotations.
+- Squad pings: a fresh player ping becomes the walking goal for every team mate that has a gun, ahead of looting but behind a live fight, and danger pings come from knocked allies.
 - Team-aware AI: bots never shoot team mates, share targets through call-outs, break off to revive downed allies, heal between fights, build cover, chop wood, swap guns by range and push when an enemy is reloading.
 - Battle bus crossing the island on a random route over land and sea, with a minimap route line and free parachute steering.
 - Fourteen weapons (pistol, SMG, Uzi, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, sniper, minigun, rocket launcher, grenade launcher) in four rarity tiers that scale damage.
