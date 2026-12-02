@@ -56,6 +56,10 @@ export function updateBot(bot, game, dt) {
     updateDowned(bot, game, dt);
     return;
   }
+  if (bot.car) {
+    updateRider(bot, game, dt);
+    return;
+  }
 
   const world = game.world;
   const skill = bot.skill || { acc: 1, react: 1, sense: 1, aggro: 1 };
@@ -119,6 +123,8 @@ export function updateBot(bot, game, dt) {
     bot.reviving = null;
     bot.reviveT = 0;
   }
+
+  if (maybeTakeCar(bot, game, dt)) return;
 
   // --- Perception.
   if (bot.thinkT <= 0) {
@@ -308,6 +314,213 @@ export function updateBot(bot, game, dt) {
 
   // Bots with no leader still drift toward their own side.
   if (!tgt && !teamLeader(bot, game)) keepNearOwnSquad(bot, game, dt);
+}
+
+// Squads use the roads too: they pile into a car for long runs and the
+// storm, and shoot out of the windows while they ride.
+function maybeTakeCar(bot, game, dt) {
+  bot.carCd = Math.max(0, (bot.carCd || 0) - dt);
+  if (bot.carCd > 0 || bot.healT > 0 || bot.reviving || bot.toolActive) return false;
+  if (bot.state !== 'ground') return false;
+  // The car scan is the expensive part, so only run it a few times a second.
+  bot.carScanT = (bot.carScanT || 0) - dt;
+  if (bot.carScanT > 0) return false;
+  const scan = rand(0.3, 0.55);
+  bot.carScanT = scan;
+
+  // Now and then a squad picks a far landmark and drives there, which keeps
+  // traffic on the roads and lets squads rotate together.
+  if (bot.team !== game.player.team) {
+    bot.tripT = (bot.tripT ?? rand(10, 26)) - scan;
+    if (bot.tripT <= 0) {
+      bot.tripT = rand(28, 62);
+      if (!bot.target && !bot.downed) {
+        const ride = game.nearestCar(bot.x, bot.y, 700);
+        const poi = pick(game.world.pois);
+        if (ride && dist(bot.x, bot.y, poi.x, poi.y) > 1800) {
+          bot.goal = { x: poi.x + rand(240, -240), y: poi.y + rand(240, -240), drive: true };
+          bot.goalT = 16;
+          bot.lootGoal = null;
+        }
+      }
+    }
+  }
+
+  // Ride along with any team mate who is already driving.
+  for (const car of game.cars) {
+    if (car.dead || car.badT > 0 || car.freeSeat() < 0) continue;
+    if (!car.driver || car.driver.team !== bot.team || car.driver === bot) continue;
+    if (car.occupantCount() >= car.seats.length) continue;
+    if (dist(bot.x, bot.y, car.x, car.y) > 520) continue;
+    if (game.enterCar(bot, car)) { bot.carCd = 3.5; bot.carAnchor = null; bot.carTick = 0; bot.carStuck = 0; return true; }
+  }
+
+  const goal = bot.goal;
+  const wayOut = goal ? dist(bot.x, bot.y, goal.x, goal.y) : 0;
+  const storm = game.storm;
+  const stormRun = dist(bot.x, bot.y, storm.cx, storm.cy) > storm.radius - 260;
+  const followRun = !!goal && goal.drive;
+  if (!(stormRun || wayOut > 700 || followRun)) return false;
+
+  const car = game.nearestCar(bot.x, bot.y, 620);
+  if (!car || car.badT > 0) return false;
+  // Leaders and loners take the wheel, followers fill the free seats.
+  if (game.enterCar(bot, car)) { bot.carCd = 4; bot.carAnchor = null; bot.carTick = 0; bot.carStuck = 0; return true; }
+  return false;
+}
+
+function carGoalFor(bot, game) {
+  const s = game.storm;
+  if (dist(bot.x, bot.y, s.cx, s.cy) > s.radius - 340) return { x: s.cx, y: s.cy };
+  if (bot.goal) return bot.goal;
+  const lead = teamLeader(bot, game);
+  if (lead && lead !== bot && lead.car !== bot.car) return { x: lead.x, y: lead.y };
+  if (game.pings && game.pings.length) {
+    const pg = game.pings[game.pings.length - 1];
+    if (pg.kind === 'move') return pg;
+  }
+  const p = game.player;
+  if (p && p.team === bot.team && p.alive && p !== bot) return { x: p.x, y: p.y };
+  return null;
+}
+
+function updateRider(bot, game, dt) {
+  const car = bot.car;
+  if (!car || car.dead) { bot.car = null; bot.carCd = 2; return; }
+  bot.updateTimers(dt, game);
+  bot.reviving = null;
+  bot.healT = 0;
+  bot.thinkT = (bot.thinkT || 0) - dt;
+
+  if (bot.thinkT <= 0) {
+    bot.thinkT = rand(0.2, 0.4) / (bot.skill?.sense || 1);
+    const sight = 840 * (bot.skill?.sense || 1);
+    const seen = findVisibleEnemy(bot, game, sight);
+    if (seen) {
+      bot.target = seen.a;
+      bot.targetSeen = 0;
+      bot.lastSeen = { x: seen.a.x, y: seen.a.y };
+      if (bot.reactT === undefined) bot.reactT = rand(0.25, 0.55);
+      shareTarget(bot, game, seen.a);
+    } else if (bot.target && (!bot.target.alive || bot.target.downed || dist(bot.x, bot.y, bot.target.x, bot.target.y) > 1200)) {
+      bot.target = null;
+    }
+  }
+  if (bot.reactT > 0) bot.reactT -= dt;
+
+  // Everyone in the car can shoot out of it, driver included.
+  const tgt = bot.target;
+  if (tgt && tgt.alive && bot.weapon) {
+    const d = dist(bot.x, bot.y, tgt.x, tgt.y);
+    maybeSwitchWeapon(bot, game, d);
+    const a = angleTo(bot.x, bot.y, tgt.x, tgt.y);
+    bot.aim = approachAngle(bot.aim, a, dt * 7);
+    if (los(game, bot, tgt) && bot.reactT <= 0) tryShoot(bot, game, { a: tgt, d }, dt);
+  }
+
+  if (car.driver !== bot) {
+    // No one at the wheel, so take it; if the driver is just parked, get out.
+    if (!car.driver) {
+      if (car.promoteDriver(bot)) return;
+      game.exitCar(bot);
+      bot.carCd = 4;
+      return;
+    }
+    const still = Math.abs(car.speed) < 24;
+    bot.rideT = still ? (bot.rideT || 0) + dt : 0;
+    if (bot.rideT > 4) { game.exitCar(bot); bot.carCd = 6; }
+    return;
+  }
+
+  const goal = carGoalFor(bot, game);
+  if (!goal) { game.exitCar(bot); bot.carCd = 3; return; }
+  const d = dist(car.x, car.y, goal.x, goal.y);
+  if (d < 300 && Math.abs(car.speed) < 150) {
+    game.exitCar(bot);
+    bot.carCd = 4;
+    bot.goalT = 0;
+    return;
+  }
+  const want = angleTo(car.x, car.y, goal.x, goal.y);
+  let diff = want - car.angle;
+  while (diff > Math.PI) diff -= TAU;
+  while (diff < -Math.PI) diff += TAU;
+  const fast = Math.abs(car.speed) > 300;
+  // Ease off when the nose points away from the goal, or they just circle.
+  let throttle = 1;
+  if (Math.abs(diff) > 0.45) throttle = Math.abs(diff) > 1.1 ? 0.32 : 0.72;
+  if (fast && Math.abs(diff) > 1.9) throttle = -0.2;
+  // Roll to a stop at the destination rather than orbiting it.
+  if (d < 380 && Math.abs(car.speed) > 100) throttle = -1;
+  let steer = clamp(diff * 1.8, -1, 1);
+
+  // Stuck means "barely moved", not "slow", so bouncing off a wall counts.
+  bot.carTick = (bot.carTick || 0) + dt;
+  if (bot.carTick > 1) {
+    const moved = bot.carAnchor ? dist(car.x, car.y, bot.carAnchor.x, bot.carAnchor.y) : 999;
+    bot.carStuck = moved < 90 ? (bot.carStuck || 0) + bot.carTick : 0;
+    bot.carAnchor = { x: car.x, y: car.y };
+    bot.carTick = 0;
+  }
+
+  // Look down the bonnet so they steer around buildings and the shoreline.
+  const look = 100 + Math.abs(car.speed) * 0.28;
+  const ax = car.x + Math.cos(car.angle) * look;
+  const ay = car.y + Math.sin(car.angle) * look;
+  let carAhead = false;
+  for (const o of game.cars) {
+    if (o === car || o.dead) continue;
+    if (dist(ax, ay, o.x, o.y) < o.radius + car.radius + 24) { carAhead = true; break; }
+  }
+  const blocked = !game.world.isLand(ax, ay, -40) || !!game.world.buildingAt(ax, ay);
+
+  // Commit to a detour for a moment instead of nudging into the obstacle.
+  bot.carAvoidT = Math.max(0, (bot.carAvoidT || 0) - dt);
+  if (blocked && bot.carAvoidT <= 0) {
+    let best = null;
+    for (const side of [1, -1]) {
+      for (const turn of [0.8, 1.2, 1.6]) {
+        const h = car.angle + side * turn;
+        const px = car.x + Math.cos(h) * 150, py = car.y + Math.sin(h) * 150;
+        if (!game.world.isLand(px, py, -40) || game.world.buildingAt(px, py)) continue;
+        if (game.cars.some((o) => o !== car && !o.dead && dist(px, py, o.x, o.y) < o.radius + car.radius + 30)) continue;
+        const score = turn + (side === Math.sign(diff) ? 0 : 0.9);
+        if (!best || score < best.score) best = { h, score };
+      }
+    }
+    if (best) { bot.carAvoidH = best.h; bot.carAvoidT = 1.6; }
+    else bot.carAvoidT = 0.6;
+  }
+
+  let ad = 0;
+  if (bot.carAvoidH != null) {
+    ad = bot.carAvoidH - car.angle;
+    while (ad > Math.PI) ad -= TAU;
+    while (ad < -Math.PI) ad += TAU;
+  }
+
+  let thrOut = throttle, steerOut = steer, mode = 'cruise';
+  if (carAhead && !blocked) {
+    // Squeeze past traffic rather than stopping for it.
+    thrOut = Math.max(thrOut, 0.8);
+    steerOut = steerOut >= 0 ? 0.55 : -0.55;
+    mode = 'traffic';
+  }
+  if ((bot.carStuck || 0) >= 1) {
+    // Back out of whatever stopped us, then pick a new line.
+    thrOut = -1; steerOut = -clamp(diff * 1.4, -1, 1); mode = 'reverse';
+    bot.carAvoidH = null;
+    bot.carAvoidT = 0;
+  } else if (bot.carAvoidT > 0 && bot.carAvoidH != null) {
+    thrOut = 0.7; steerOut = clamp(ad * 2.4, -1, 1); mode = 'avoid';
+  } else if (blocked) {
+    thrOut = 0.35; steerOut = (diff >= 0 ? 1 : -1) * 0.8; mode = 'blocked';
+  }
+  car.drive(dt, game, thrOut, steerOut);
+  car.dbg = { thr: thrOut, steer: steerOut, mode, blocked, stuck: bot.carStuck || 0, avoidT: bot.carAvoidT };
+
+  if (bot.carStuck > 5) { car.badT = 10; game.exitCar(bot); bot.carCd = 6; }
+  else if (car.hp < car.maxHp * 0.3 && Math.random() < dt * 0.9) { game.exitCar(bot); bot.carCd = 6; }
 }
 
 function updateDowned(bot, game, dt) {
@@ -840,6 +1053,7 @@ function applyMove(bot, game, dt) {
   bot.x += bot.vx * dt;
   bot.y += bot.vy * dt;
   game.world.collide(bot, bot.r);
+  if (game.collideCars) game.collideCars(bot, bot.r);
   if (bot.x <= 18 || bot.y <= 18 || bot.x >= game.world.size - 18 || bot.y >= game.world.size - 18) {
     bot.stuck = (bot.stuck || 0) + dt;
   }

@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { Actor, BOT_NAMES, rollSkill } from './actors.js';
 import { SKINS, GLIDERS, PICKAXES } from './meta.js';
 import { updateBot } from './bots.js';
+import { Car, rollCarType } from './cars.js';
 import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
 
 const STORM_PHASES = [
@@ -69,6 +70,7 @@ export class Game {
     this.teams = [];
     this.reviveHint = null;
     this.pings = [];
+    this.cars = [];
   }
 
   newMatch(mode = 'solo', presetSkin = null, opts = {}) {
@@ -196,6 +198,7 @@ export class Game {
     }
     this.teams = teamCount;
     this.pings = [];
+    this.cars = [];
 
     // Every squad picks a leader at random; the player is only sometimes it.
     this.teamLeaders = {};
@@ -211,8 +214,114 @@ export class Game {
     this.cam.x = this.bus.x;
     this.cam.y = this.bus.y;
     this.spawnLoot();
+    this.spawnCars();
     this.buildItemGrid();
     this.itemGridT = 0.25;
+  }
+
+  spawnCars() {
+    const world = this.world;
+    const spots = [];
+    const S = world.size;
+    for (const r of world.roads) {
+      const horiz = r.w > r.h;
+      const len = horiz ? r.w : r.h;
+      const count = Math.max(2, Math.round(len / 780));
+      for (let i = 0; i < count; i++) {
+        const f = (i + rand(0.75, 0.2)) / count;
+        const x = horiz ? r.x + r.w * f : r.x + r.w * rand(0.7, 0.3);
+        const y = horiz ? r.y + r.h * rand(0.7, 0.3) : r.y + r.h * f;
+        spots.push({ x, y, angle: horiz ? rand(0.25, -0.25) : Math.PI / 2 + rand(0.25, -0.25) });
+      }
+    }
+    for (const poi of world.pois) {
+      for (let i = 0; i < 6; i++) {
+        const a = rand(TAU);
+        const rad = rand((poi.spread || 300) * 0.85, 120);
+        spots.push({
+          x: poi.x + Math.cos(a) * rad, y: poi.y + Math.sin(a) * rad,
+          angle: rand(TAU),
+        });
+      }
+    }
+    let made = 0;
+    const limit = 150;
+    for (const spot of spots.sort(() => Math.random() - 0.5)) {
+      if (made >= limit) break;
+      if (!world.isLand(spot.x, spot.y, 260)) continue;
+      const spot2 = world.landClamp(spot.x, spot.y, 260);
+      if (world.buildingAt(spot2.x, spot2.y)) continue;
+      if (world.inAnyLake(spot2.x, spot2.y)) continue;
+      // Keep cars clear of trunks and boulders so they can pull away.
+      if (world.nearby('trees', spot2.x - 120, spot2.y - 120, spot2.x + 120, spot2.y + 120, []).length) continue;
+      if (world.nearby('rocks', spot2.x - 80, spot2.y - 80, spot2.x + 80, spot2.y + 80, []).length) continue;
+      let clear = true;
+      for (const c of this.cars) {
+        if (dist(c.x, c.y, spot2.x, spot2.y) < 150) { clear = false; break; }
+      }
+      if (!clear) continue;
+      this.cars.push(new Car(rollCarType(), spot2.x, spot2.y, spot.angle));
+      made++;
+    }
+  }
+
+  nearestCar(x, y, maxD = 90, needSeat = true) {
+    let best = null, bestD = maxD;
+    for (const c of this.cars) {
+      if (c.dead) continue;
+      if (needSeat && c.freeSeat() < 0) continue;
+      const d = dist(x, y, c.x, c.y);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    return best;
+  }
+
+  enterCar(actor, car) {
+    if (!car || !actor) return false;
+    if (actor.car) return false;
+    if (!car.enter(actor, this)) {
+      if (actor === this.player) this.toast('No free seat');
+      return false;
+    }
+    return true;
+  }
+
+  exitCar(actor) {
+    const car = actor && actor.car;
+    if (!car) return false;
+    car.exit(actor, this);
+    if (actor === this.player) { this.toast('Out of the car'); this.sfx.pickup(1); }
+    return true;
+  }
+
+  collideCars(actor, radius = actor.r) {
+    for (const c of this.cars) {
+      if (c.seats.includes(actor)) continue;
+      const dx = actor.x - c.x, dy = actor.y - c.y;
+      const d2 = dx * dx + dy * dy;
+      const pad = c.radius * 0.82 + radius;
+      if (d2 > pad * pad || d2 === 0) continue;
+      const d = Math.sqrt(d2);
+      actor.x = c.x + (dx / d) * pad;
+      actor.y = c.y + (dy / d) * pad;
+    }
+  }
+
+  updateCars(dt) {
+    for (const car of this.cars) {
+      // A knocked or dead driver is pulled out of the seat.
+      for (let i = 0; i < car.seats.length; i++) {
+        const a = car.seats[i];
+        if (!a) continue;
+        if (!a.alive || a.downed) {
+          car.seats[i] = null;
+          a.car = null;
+          a.carSeat = -1;
+          if (a.alive) this.world.collide(a, a.r);
+        }
+      }
+      car.update(dt, this);
+    }
   }
 
   spawnLoot() {
@@ -398,7 +507,7 @@ export class Game {
       if (a.isBot) updateBot(a, this, dt);
       else a.updateTimers(dt, this);
 
-      if (!a.downed) {
+      if (!a.downed && !a.car) {
         this.pickupFor(a);
         this.openChestFor(a);
       }
@@ -406,6 +515,7 @@ export class Game {
     }
     this.items = this.items.filter((i) => !i.taken);
 
+    this.updateCars(dt);
     this.updateBullets(dt);
     this.updateStorm(dt);
     this.updateEffects(dt);
@@ -462,9 +572,17 @@ export class Game {
         }
         b.x = nx; b.y = ny;
       }
+      if (!hit) {
+        const car = this.carHitBy(b);
+        if (car) hit = { x: b.x, y: b.y, car };
+      }
       if (hit) {
         b.dead = true;
-        if (b.explosive) {
+        if (hit.car) {
+          hit.car.takeDamage(b.damage * 0.75, b.owner, this);
+          this.burst(hit.x, hit.y, '#ffe9a8', 4, 120, 0.25, 3);
+          if (b.owner === this.player) this.sfx.hit();
+        } else if (b.explosive) {
           this.explode(hit.x, hit.y, b.blast, b.damage, b.owner);
         } else if (hit.actor) {
           const falloff = b.weapon?.pellets > 1 ? clamp(1 - dist(b.x, b.y, hit.actor.x, hit.actor.y) / 700, 0.5, 1) : 1;
@@ -477,6 +595,24 @@ export class Game {
       }
     }
     this.bullets = this.bullets.filter((b) => !b.dead);
+  }
+
+  // Shots land on car bodies, which shields whoever is inside.
+  carHitBy(bullet) {
+    const px = bullet.x - bullet.vx * 0.016;
+    const py = bullet.y - bullet.vy * 0.016;
+    for (const car of this.cars) {
+      if (car.dead) continue;
+      if (bullet.owner && bullet.owner.car === car) continue;
+      const dx = car.x - px, dy = car.y - py;
+      if (dx * dx + dy * dy > 620 * 620) continue;
+      const sx = bullet.x - px, sy = bullet.y - py;
+      const len2 = sx * sx + sy * sy || 1;
+      const t = clamp(((car.x - px) * sx + (car.y - py) * sy) / len2, 0, 1);
+      const qx = px + sx * t, qy = py + sy * t;
+      if ((car.x - qx) ** 2 + (car.y - qy) ** 2 <= car.radius * car.radius * 0.8) return car;
+    }
+    return null;
   }
 
   explode(x, y, blast = 100, damage = 100, owner = null) {
@@ -493,6 +629,11 @@ export class Game {
         const dmg = damage * (1 - d / blast) * 0.9;
         if (dmg > 1) a.takeDamage(dmg, owner, this);
       }
+    }
+    for (const car of this.cars) {
+      if (car.dead) continue;
+      const d = dist(x, y, car.x, car.y);
+      if (d < blast + car.radius) car.takeDamage(damage * (1 - d / (blast + car.radius)) * 1.6, owner, this);
     }
   }
 
@@ -857,6 +998,7 @@ export class Game {
       this.eliminate(victim, from, cause);
       return;
     }
+    if (victim.car) this.exitCar(victim);
     victim.downed = true;
     if (victim.team === this.player.team && victim !== this.player) this.addPing(victim.x, victim.y, 'danger');
     victim.bleed = 45;
@@ -911,6 +1053,7 @@ export class Game {
 
   eliminate(victim, killer, cause = 'shot') {
     if (!victim.alive) return;
+    if (victim.car) this.exitCar(victim);
     victim.alive = false;
     victim.state = 'dead';
     victim.downed = false;

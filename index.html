@@ -63,13 +63,20 @@
     <div class="heal wood" data-heal="wood"><b>F</b> Wood <span id="woodCount">0</span></div>
   </div>
 
+  <div class="car-panel hidden" id="carPanel">
+    <b id="carName">Sedan</b>
+    <span id="carSpeed">0</span><i>km/h</i>
+    <span class="car-hp"><span id="carHpFill"></span></span>
+    <span class="car-seats">Seats <b id="carSeats">1/4</b></span>
+  </div>
+
   <div class="drop-hint" id="dropHint">Press <b>SPACE</b> to jump</div>
   <div class="prompt hidden" id="prompt"><b>E</b> <span id="promptText">Open chest</span><i class="prompt-bar"><span id="promptFill"></span></i></div>
   <div class="toast" id="toast"></div>
   <div class="crosshair" id="crosshair"></div>
 
   <div class="hintbar" id="hintbar">
-    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>F wall</span><span>Hold E revive</span><span>Esc pause</span>
+    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>F wall</span><span>Hold E revive</span><span>E enter car</span><span>Tab map</span><span>G ping</span><span>Esc pause</span>
   </div>
 
   <div class="debug" id="debug">FPS:60</div>
@@ -149,6 +156,7 @@
     <h2>How to play</h2>
     <ul>
       <li><b>Drop</b> — the battle bus crosses the island. Press <b>Space</b> to jump, steer with <b>WASD</b>.</li>
+      <li><b>Cars</b> — walk up to any car and press <b>E</b> to drive. <b>WASD</b> steers, your gun still aims with the mouse, and <b>E</b> again gets you out.</li>
       <li><b>Map and pings</b> — hold <b>Tab</b> for the full island map, press <b>G</b> to mark a spot for your squad.</li>
       <li><b>Loot</b> — press <b>E</b> next to a weapon, ammo or heal to take it, and <b>E</b> on chests. Nothing is picked up by walking over it.</li>
       <li><b>Fight</b> — mouse aim, click to shoot, <b>R</b> reload, <b>1</b>-<b>5</b> for your five gun slots, <b>Q</b> drops the gun in your hands.</li>

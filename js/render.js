@@ -323,6 +323,7 @@ export class Renderer {
 
     this.drawItems(ctx, game, view);
     this.drawSolids(ctx, game, view);
+    this.drawCars(ctx, game, view);
     this.drawActors(ctx, game, view);
     this.drawBullets(ctx, game);
     this.drawParticles(ctx, game);
@@ -537,6 +538,121 @@ export class Renderer {
     }
   }
 
+  drawCars(ctx, game, view) {
+    for (const car of game.cars) {
+      if (car.x < view.x - 180 || car.x > view.x + view.w + 180) continue;
+      if (car.y < view.y - 180 || car.y > view.y + view.h + 180) continue;
+      const { w, h } = car.def;
+      ctx.save();
+      ctx.translate(car.x, car.y);
+
+      // Shadow stays on the ground while the body tilts.
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath();
+      ctx.ellipse(4, 8, w * 0.58, h * 0.52, car.angle, 0, TAU);
+      ctx.fill();
+
+      ctx.rotate(car.angle);
+      const body = car.dead ? '#3b3630' : car.color;
+      const dark = car.dead ? '#241f1c' : 'rgba(0,0,0,0.35)';
+
+      // Wheels.
+      ctx.fillStyle = '#221d1a';
+      const wheelY = h * 0.29;
+      for (const [wx, wy] of [[-w * 0.52, -wheelY], [w * 0.52, -wheelY], [-w * 0.52, wheelY], [w * 0.52, wheelY]]) {
+        this.roundRect(ctx, wx - 7, wy - 13, 14, 26, 5);
+        ctx.fill();
+      }
+
+      // Body.
+      ctx.fillStyle = body;
+      this.roundRect(ctx, -w / 2, -h / 2, w, h, Math.min(16, w * 0.34));
+      ctx.fill();
+      if (car.hitFlash > 0) {
+        ctx.globalAlpha = car.hitFlash * 4;
+        ctx.fillStyle = '#fff6d0';
+        this.roundRect(ctx, -w / 2, -h / 2, w, h, Math.min(16, w * 0.34));
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.strokeStyle = 'rgba(24,18,34,0.45)';
+      ctx.lineWidth = 2.5;
+      this.roundRect(ctx, -w / 2, -h / 2, w, h, Math.min(16, w * 0.34));
+      ctx.stroke();
+
+      if (!car.dead) {
+        // Cabin, hood and tail.
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        this.roundRect(ctx, -w / 2 + 4, -h * 0.22, w - 8, h * 0.42, 7);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(30,44,62,0.85)';
+        this.roundRect(ctx, -w / 2 + 6, -h * 0.18, w - 12, h * 0.16, 5);
+        ctx.fill();
+        this.roundRect(ctx, -w / 2 + 6, h * 0.05, w - 12, h * 0.12, 5);
+        ctx.fill();
+        // Headlights and tail lights.
+        ctx.fillStyle = '#ffe9a8';
+        ctx.fillRect(-w * 0.36, -h / 2 + 2, w * 0.22, 4);
+        ctx.fillRect(w * 0.14, -h / 2 + 2, w * 0.22, 4);
+        ctx.fillStyle = '#ff5d5d';
+        ctx.fillRect(-w * 0.36, h / 2 - 6, w * 0.22, 4);
+        ctx.fillRect(w * 0.14, h / 2 - 6, w * 0.22, 4);
+        // Roof stripe.
+        ctx.fillStyle = dark;
+        ctx.fillRect(-2.5, -h * 0.46, 5, h * 0.2);
+      } else {
+        ctx.strokeStyle = 'rgba(255,120,40,0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.3, -h * 0.2);
+        ctx.lineTo(w * 0.2, h * 0.18);
+        ctx.moveTo(w * 0.28, -h * 0.26);
+        ctx.lineTo(-w * 0.22, h * 0.3);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Occupant heads.
+      for (let i = 0; i < car.seats.length; i++) {
+        const a = car.seats[i];
+        if (!a || !a.alive) continue;
+        const p = car.seatPos(i);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.arc(1, 2, 6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = a.skin ? a.skin.skin : '#f7c79a';
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = a === game.player ? '#ffffff' : TEAM_COLORS[a.team % TEAM_COLORS.length];
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, TAU);
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        if (a.hitFlash > 0) {
+          ctx.fillStyle = 'rgba(255,80,80,0.6)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Damage bar once the body has taken hits.
+      if (car.hp < car.maxHp && !car.dead) {
+        const wBar = Math.max(40, car.def.w);
+        ctx.fillStyle = 'rgba(20,14,32,0.6)';
+        ctx.fillRect(car.x - wBar / 2, car.y - car.def.h / 2 - 26, wBar, 6);
+        ctx.fillStyle = car.hp < car.maxHp * 0.3 ? '#ff4d6d' : '#ffd23f';
+        ctx.fillRect(car.x - wBar / 2, car.y - car.def.h / 2 - 26, wBar * (car.hp / car.maxHp), 6);
+      }
+    }
+  }
+
   drawActors(ctx, game, view) {
     const list = [];
     if (game.player.state === 'bus' && game.bus.t < game.bus.dur) {
@@ -552,7 +668,7 @@ export class Renderer {
     }
     for (const a of game.actors) {
       if (!a.alive) continue;
-      if (a.state === 'bus') continue;
+      if (a.state === 'bus' || a.car) continue;
       if (a.x < view.x - 120 || a.x > view.x + view.w + 120 || a.y < view.y - 120 || a.y > view.y + view.h + 120) continue;
       list.push(a);
     }

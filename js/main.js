@@ -44,6 +44,8 @@ const ui = {
   shopCats: el('shopCats'), lockerCats: el('lockerCats'),
   panelShop: el('panelShop'), panelLocker: el('panelLocker'), panelPass: el('panelPass'),
   bigmap: el('bigmap'), bigmapCanvas: el('bigmapCanvas'),
+  carPanel: el('carPanel'), carName: el('carName'), carSpeed: el('carSpeed'),
+  carHpFill: el('carHpFill'), carSeats: el('carSeats'),
 };
 
 const input = {
@@ -351,6 +353,11 @@ window.addEventListener('keydown', (e) => {
     else game.toast('No room for a wall');
   }
   if (k === 'e') {
+    if (p.car) { game.exitCar(p); return; }
+    if (!p.downed && p.state === 'ground') {
+      const car = game.nearestCar(p.x, p.y, 96);
+      if (car) { game.enterCar(p, car); return; }
+    }
     if (!p.downed && !downedAllyNear()) {
       const label = game.playerPickup();
       if (label) { game.toast(label); return; }
@@ -449,6 +456,26 @@ function downedAllyNear() {
 function stepPlayer(dt) {
   const p = game.player;
   if (!p.alive) return;
+
+  if (p.car) {
+    const car = p.car;
+    let th = 0, st = 0;
+    if (input.keys.has('w') || input.keys.has('arrowup')) th += 1;
+    if (input.keys.has('s') || input.keys.has('arrowdown')) th -= 1;
+    if (input.keys.has('a') || input.keys.has('arrowleft')) st -= 1;
+    if (input.keys.has('d') || input.keys.has('arrowright')) st += 1;
+    if (input.touchMove) { th += -input.touchMove.dy; st += input.touchMove.dx; }
+    if (p.carSeat === 0) car.drive(dt, game, th, st);
+    p.moving = Math.abs(car.speed) > 30;
+    p.walk += Math.abs(car.speed) * dt * 0.02;
+    const wx = game.cam.x + (input.mouse.x - renderer.w / 2) / renderer.zoom;
+    const wy = game.cam.y + (input.mouse.y - renderer.h / 2) / renderer.zoom;
+    p.aim = angleTo(p.x, p.y, wx, wy);
+    if (input.mouse.down && !p.toolActive && p.canFire()) p.fire(game, p.aim, 0.86);
+    const w = p.weapon;
+    if (w && w.mag <= 0 && p.reloadT <= 0 && p.ammoFor(w) > 0) p.startReload();
+    return;
+  }
   let ix = 0, iy = 0;
   if (input.keys.has('a') || input.keys.has('arrowleft')) ix -= 1;
   if (input.keys.has('d') || input.keys.has('arrowright')) ix += 1;
@@ -475,7 +502,7 @@ function stepPlayer(dt) {
 
   p.x += p.vx * dt;
   p.y += p.vy * dt;
-  if (p.state === 'ground') game.world.collide(p, p.r);
+  if (p.state === 'ground') { game.world.collide(p, p.r); game.collideCars(p, p.r); }
   else {
     p.x = clamp(p.x, 20, game.world.size - 20);
     p.y = clamp(p.y, 20, game.world.size - 20);
@@ -522,6 +549,17 @@ function updateHud() {
     const kind = node.dataset.heal;
     const usable = kind === 'wood' ? p.wood >= 25 : p.heals > 0;
     node.classList.toggle('usable', usable && p.healT <= 0 && !p.downed);
+  }
+
+  if (ui.carPanel) {
+    const car = p.car;
+    ui.carPanel.classList.toggle('hidden', !car);
+    if (car) {
+      ui.carName.textContent = car.name;
+      ui.carSpeed.textContent = String(Math.round(Math.abs(car.speed) * 0.22));
+      ui.carHpFill.style.width = `${clamp(car.hp / car.maxHp, 0, 1) * 100}%`;
+      ui.carSeats.textContent = `${car.occupantCount()}/${car.seats.length}`;
+    }
   }
 
   if (s.state === 'wait') {
@@ -580,8 +618,16 @@ function updateHud() {
   const chest = p.alive && !p.downed ? game.nearestChest(p.x, p.y, 56) : null;
   const revTarget = p.alive && !p.downed ? downedAllyNear() : null;
   const loot = p.alive && !p.downed && !revTarget ? game.nearestItem(p.x, p.y, 58) : null;
-  ui.prompt.classList.toggle('hidden', !chest && !revTarget && !loot);
-  if (revTarget) {
+  const nearCar = p.alive && !p.downed && !p.car && p.state === 'ground' ? game.nearestCar(p.x, p.y, 96) : null;
+  ui.prompt.classList.toggle('hidden', !chest && !revTarget && !loot && !nearCar && !p.car);
+  if (p.car) {
+    ui.promptText.textContent = 'E · leave the car';
+    ui.promptFill.style.width = '0%';
+  } else if (nearCar) {
+    const seat = nearCar.seats[0] ? 'ride' : 'drive';
+    ui.promptText.textContent = `E · ${seat} the ${nearCar.name.toLowerCase()}`;
+    ui.promptFill.style.width = '0%';
+  } else if (revTarget) {
     ui.promptText.textContent = `Hold to revive ${revTarget.name}`;
     ui.promptFill.style.width = `${clamp(p.reviveT / REVIVE_TIME, 0, 1) * 100}%`;
   } else if (loot) {
@@ -716,6 +762,7 @@ window.__game = game;
 window.__renderer = renderer;
 window.__profile = profile;
 window.showBigMap = showBigMap;
+window.__input = input;
 window.advanceTime = (ms) => {
   let left = ms;
   while (left > 0) {

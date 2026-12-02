@@ -17,12 +17,12 @@ python3 -m http.server 8000
 
 | Input | Action |
 | --- | --- |
-| WASD | Move / steer the parachute |
+| WASD | Move, steer the parachute, or drive a car |
 | Mouse | Aim |
 | Left click | Shoot, or swing the pickaxe when it is equipped |
 | Space | Jump from the bus |
 | R | Reload |
-| E | Pick up the loot under you, open a chest, hold to revive a teammate |
+| E | Pick up the loot under you, open a chest, enter or leave a car, hold to revive a teammate |
 | 1 - 5 | Select a weapon slot |
 | 6 | Equip the pickaxe |
 | Q | Drop the equipped gun |
@@ -86,6 +86,8 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - Squad pings: a fresh player ping becomes the walking goal for every team mate that has a gun, ahead of looting but behind a live fight, and danger pings come from knocked allies.
 - Team-aware AI: bots never shoot team mates, share targets through call-outs, break off to revive downed allies, heal between fights, build cover, chop wood, swap guns by range and push when an enemy is reloading.
 - Battle bus crossing the island on a random route over land and sea, with a minimap route line and free parachute steering.
+- Drivable cars scattered along every road and around the landmarks: sedan, pickup, buggy, van and sport, with two or four seats, a speed and hull bar on the HUD, and damage that ends in a burning wreck that hurts everyone nearby. Anyone in the car can shoot out of it, drivers included.
+- Squads use the cars too: bots take the wheel, carry a team mate or three to a far landmark, promote a passenger when the driver is knocked, then park and fight. A car that grinds to a halt is abandoned.
 - Fourteen weapons (pistol, SMG, Uzi, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, sniper, minigun, rocket launcher, grenade launcher) in four rarity tiers that scale damage.
 - Loot on the floor, inside buildings and in golden chests, plus ammo piles and stackable med kits. Ground loot is taken with E, never by walking over it.
 - Seventeen named landmarks, roughly 180 buildings with interiors, shipping containers, 1000+ trees, rocks, three lakes and connecting roads on an irregular 13,000 x 13,000 island: a generated coastline of bays, peninsulas and a sandy shore, with deep water beyond it that nobody can enter.
@@ -101,6 +103,7 @@ index.html        markup, HUD and menu screens
 css/style.css     HUD, menu and responsive styling
 js/main.js        input, fixed-timestep loop, HUD wiring, debug hooks
 js/game.js        match lifecycle, bus, storm, bullets, loot, eliminations
+js/cars.js        car types, driving physics, seats, damage and wrecks
 js/world.js       island generation, buildings, spatial grid, collision, line of sight
 js/meta.js        profile, coins, skins, gliders, pickaxes, battle pass tiers and rewards
 js/actors.js      player and bot state, weapons, damage, healing
