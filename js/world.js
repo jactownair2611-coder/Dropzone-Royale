@@ -240,6 +240,42 @@ export class World {
     }
   }
 
+  addWall(x, y, w, h, opts = {}) {
+    const wall = {
+      x, y, w, h, b: null, built: true, hp: opts.hp ?? 320, owner: opts.owner || null,
+      color: opts.color || '#c89b62', x1: x, y1: y, x2: x + w, y2: y + h,
+    };
+    this.walls.push(wall);
+    const c = this.cell;
+    for (let cx = Math.floor(wall.x1 / c); cx <= Math.floor(wall.x2 / c); cx++) {
+      for (let cy = Math.floor(wall.y1 / c); cy <= Math.floor(wall.y2 / c); cy++) {
+        const k = cx + ':' + cy;
+        if (!this.grid.walls.has(k)) this.grid.walls.set(k, []);
+        this.grid.walls.get(k).push(wall);
+      }
+    }
+    return wall;
+  }
+
+  wallFree(x, y, w, h) {
+    const margin = 6;
+    if (x < 30 || y < 30 || x + w > this.size - 30 || y + h > this.size - 30) return false;
+    for (const b of this.buildings) {
+      if (x < b.x + b.w + margin && x + w > b.x - margin && y < b.y + b.h + margin && y + h > b.y - margin) return false;
+    }
+    for (const o of this.walls) {
+      if (x < o.x + o.w + margin && x + w > o.x - margin && y < o.y + o.h + margin && y + h > o.y - margin) return false;
+    }
+    for (const o of this.crates) {
+      const rx = o.rot ? o.y - o.h / 2 : o.x - o.w / 2;
+      const ry = o.rot ? o.y - o.w / 2 : o.y - o.h / 2;
+      const rw = o.rot ? o.h : o.w;
+      const rh = o.rot ? o.w : o.h;
+      if (x < rx + rw + margin && x + w > rx - margin && y < ry + rh + margin && y + h > ry - margin) return false;
+    }
+    return true;
+  }
+
   buildGrid() {
     const c = this.cell;
     const put = (kind, obj) => {

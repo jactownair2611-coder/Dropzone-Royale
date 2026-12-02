@@ -3,7 +3,10 @@ import { Game, MODES, REVIVE_TIME } from './game.js';
 import { Renderer } from './render.js';
 import { Sfx } from './audio.js';
 import { RARITIES, weaponLabel, AMMO } from './weapons.js';
-import { profile, SKINS, SHOP_SKINS, PASS, TIER_XP, MAX_TIER } from './meta.js';
+import {
+  profile, SKINS, GLIDERS, PICKAXES, SHOP_SKINS, SHOP_GLIDERS, SHOP_PICKAXES,
+  ITEM_POOLS, itemById, PASS, MAX_TIER,
+} from './meta.js';
 
 const canvas = document.getElementById('game');
 const mini = document.getElementById('minimap');
@@ -18,8 +21,10 @@ const ui = {
   stormLabel: el('stormLabel'), stormPill: el('stormPill'), aliveCount: el('aliveCount'),
   killfeed: el('killfeed'), shieldFill: el('shieldFill'), shieldText: el('shieldText'),
   healthFill: el('healthFill'), healthText: el('healthText'), stormTag: el('stormTag'),
-  slots: [...document.querySelectorAll('#weaponbar .slot')],
-  bandage: el('bandageCount'), potion: el('potionCount'), medkit: el('medkitCount'),
+  slots: [...document.querySelectorAll('#weaponbar .slot[data-slot]')].filter((n) => n.dataset.slot !== 'tool'),
+  toolSlot: document.querySelector('#weaponbar .slot.tool'),
+  toolName: el('toolName'),
+  medkit: el('medkitCount'), wood: el('woodCount'),
   dropHint: el('dropHint'), prompt: el('prompt'), promptText: el('promptText'), promptFill: el('promptFill'),
   toast: el('toast'), crosshair: el('crosshair'), debug: el('debug'),
   endTitle: el('endTitle'), endSub: el('endSub'), endKills: el('endKills'),
@@ -36,6 +41,7 @@ const ui = {
   passFill: el('passFill'), passTrack: el('passTrack'), locker: el('locker'),
   modeRow: el('modeRow'), shopGrid: el('shopGrid'), shopTabs: el('shopTabs'),
   shopTitle: el('shopTitle'), shopSub: el('shopSub'), shopMsg: el('shopMsg'),
+  shopCats: el('shopCats'), lockerCats: el('lockerCats'),
   panelShop: el('panelShop'), panelLocker: el('panelLocker'), panelPass: el('panelPass'),
 };
 
@@ -49,6 +55,8 @@ const input = {
 let phase = 'menu';
 let paused = false;
 let selectedMode = 'solo';
+let shopCat = 'skin';
+let lockerCat = 'skin';
 let last = performance.now();
 let acc = 0;
 let fps = 60;
@@ -70,22 +78,33 @@ function refreshMeta() {
   ui.careerBest.textContent = profile.bestPlace >= 40 ? '-' : `#${profile.bestPlace}`;
 }
 
-function skinCard(s, mode) {
-  const owned = profile.ownSkin(s.id);
-  const equipped = profile.equipped === s.id;
-  const swatch = `<span class="shop-swatch"><i style="background:${s.shirt}"></i><i style="background:${s.pants}"></i><i style="background:${s.hatColor}"></i></span>`;
+function itemSwatch(kind, item) {
+  if (kind === 'skin') {
+    return `<span class="shop-swatch"><i style="background:${item.shirt}"></i><i style="background:${item.pants}"></i><i style="background:${item.hatColor}"></i></span>`;
+  }
+  if (kind === 'glider') {
+    return `<span class="shop-swatch glider"><i style="background:${item.primary}"></i><i style="background:${item.secondary}"></i><i style="background:${item.accent}"></i></span>`;
+  }
+  return `<span class="shop-swatch pick"><i style="background:${item.head}"></i><i style="background:${item.handle}"></i><i style="background:${item.glow}"></i></span>`;
+}
+
+function itemCard(kind, item, mode) {
+  const owned = profile.ownItem(kind, item.id);
+  const equipped = profile.equippedFor(kind) === item.id;
+  const swatch = itemSwatch(kind, item);
   if (mode === 'shop') {
     const act = equipped ? 'Equipped' : owned ? 'Equip' : 'Buy';
-    const price = s.price ? `<span class="price"><span class="coin" aria-hidden="true"></span>${s.price}</span>` : '<span class="price">pass</span>';
-    return `<div class="shop-item ${equipped ? 'equipped' : ''} ${owned ? 'owned' : ''}" data-skin="${s.id}">
-      ${swatch}<span class="shop-name">${s.name}</span>
-      <span class="shop-foot">${price}<button class="act" data-act="${equipped ? 'equipped' : owned ? 'equip' : 'buy'}" ${equipped || (!owned && profile.coins < (s.price || 0)) ? 'disabled' : ''}>${act}</button></span>
+    const price = item.price
+      ? `<span class="price"><span class="coin" aria-hidden="true"></span>${item.price}</span>`
+      : '<span class="price">pass</span>';
+    return `<div class="shop-item ${equipped ? 'equipped' : ''} ${owned ? 'owned' : ''}" data-kind="${kind}" data-id="${item.id}">
+      ${swatch}<span class="shop-name">${item.name}</span>
+      <span class="shop-foot">${price}<button class="act" data-act="${equipped ? 'equipped' : owned ? 'equip' : 'buy'}" ${equipped || (!owned && profile.coins < (item.price || 0)) ? 'disabled' : ''}>${act}</button></span>
     </div>`;
   }
-  return `<button class="skin-card ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'}" data-skin="${s.id}">
-    <span class="skin-swatch"><i style="background:${s.shirt}"></i><i style="background:${s.pants}"></i><i style="background:${s.hatColor}"></i></span>
-    <span>${s.name}</span>
-    <small>${owned ? (equipped ? 'equipped' : 'tap to equip') : s.price ? `shop ${s.price}` : `tier ${s.tier}`}</small>
+  const tag = owned ? (equipped ? 'equipped' : 'tap to equip') : item.price ? `shop ${item.price}` : `tier ${item.tier}`;
+  return `<button class="skin-card ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'}" data-kind="${kind}" data-id="${item.id}">
+    ${swatch}<span>${item.name}</span><small>${tag}</small>
   </button>`;
 }
 
@@ -105,14 +124,23 @@ function renderPass() {
   }).join('');
 }
 
+const SHOP_POOLS = { skin: SHOP_SKINS, glider: SHOP_GLIDERS, pickaxe: SHOP_PICKAXES };
+
+function markCats(row, cat) {
+  if (!row) return;
+  for (const b of row.querySelectorAll('.cat')) b.classList.toggle('active', b.dataset.cat === cat);
+}
+
 function renderShop() {
   ui.passCoins.textContent = String(profile.coins);
-  ui.shopGrid.innerHTML = SHOP_SKINS.map((s) => skinCard(s, 'shop')).join('');
+  markCats(ui.shopCats, shopCat);
+  ui.shopGrid.innerHTML = (SHOP_POOLS[shopCat] || []).map((s) => itemCard(shopCat, s, 'shop')).join('');
 }
 
 function renderLocker() {
   ui.passCoins.textContent = String(profile.coins);
-  ui.locker.innerHTML = SKINS.map((s) => skinCard(s, 'locker')).join('');
+  markCats(ui.lockerCats, lockerCat);
+  ui.locker.innerHTML = (ITEM_POOLS[lockerCat] || []).map((s) => itemCard(lockerCat, s, 'locker')).join('');
 }
 
 function setTab(tab) {
@@ -121,7 +149,7 @@ function setTab(tab) {
   ui.panelLocker.classList.toggle('hidden', tab !== 'locker');
   ui.panelPass.classList.toggle('hidden', tab !== 'pass');
   ui.shopTitle.textContent = tab === 'shop' ? 'Shop' : tab === 'locker' ? 'Locker' : 'Battle Pass';
-  ui.shopSub.textContent = tab === 'shop' ? 'Spend coins on outfits'
+  ui.shopSub.textContent = tab === 'shop' ? 'Spend coins on outfits, gliders and pickaxes'
     : tab === 'locker' ? 'Equip anything you own from the shop or the pass'
       : 'Earn xp in matches to climb 30 tiers';
   if (tab === 'shop') renderShop();
@@ -149,49 +177,64 @@ ui.shopTabs.addEventListener('click', (e) => {
   if (tab) setTab(tab.dataset.tab);
 });
 
+ui.shopCats.addEventListener('click', (e) => {
+  const b = e.target.closest('.cat');
+  if (!b) return;
+  shopCat = b.dataset.cat;
+  renderShop();
+});
+ui.lockerCats.addEventListener('click', (e) => {
+  const b = e.target.closest('.cat');
+  if (!b) return;
+  lockerCat = b.dataset.cat;
+  renderLocker();
+});
+
 ui.shopGrid.addEventListener('click', (e) => {
-  const card = e.target.closest('[data-skin]');
+  const card = e.target.closest('[data-kind]');
   if (!card) return;
-  const id = card.dataset.skin;
-  const skin = SKINS.find((s) => s.id === id);
-  if (!profile.ownSkin(id)) {
-    const res = profile.buySkin(id);
+  const kind = card.dataset.kind;
+  const id = card.dataset.id;
+  const item = itemById(kind, id);
+  if (!item) return;
+  if (!profile.ownItem(kind, id)) {
+    const res = profile.buyItem(kind, id);
     if (!res.ok) {
       if (res.reason === 'coins') shopMessage(`Need ${res.missing} more coins`, true);
       return;
     }
-    profile.equip(id);
+    profile.equipItem(kind, id);
     refreshMeta();
-    setTab('shop');
     renderShop();
-    shopMessage(`${skin.name} bought and equipped`);
+    shopMessage(`${item.name} bought and equipped`);
     return;
   }
-  profile.equip(id);
+  profile.equipItem(kind, id);
   refreshMeta();
-  setTab('shop');
   renderShop();
-  shopMessage(`${skin.name} equipped`);
+  shopMessage(`${item.name} equipped`);
 });
 
 ui.locker.addEventListener('click', (e) => {
-  const card = e.target.closest('[data-skin]');
+  const card = e.target.closest('[data-kind]');
   if (!card) return;
-  const id = card.dataset.skin;
-  const skin = SKINS.find((s) => s.id === id);
-  if (!profile.ownSkin(id)) {
-    shopMessage(skin.price ? `${skin.name} is ${skin.price} coins in the shop` : `${skin.name} unlocks at tier ${skin.tier}`, true);
+  const kind = card.dataset.kind;
+  const id = card.dataset.id;
+  const item = itemById(kind, id);
+  if (!item) return;
+  if (!profile.ownItem(kind, id)) {
+    shopMessage(item.price ? `${item.name} is ${item.price} coins in the shop` : `${item.name} unlocks at tier ${item.tier}`, true);
     return;
   }
-  profile.equip(id);
+  profile.equipItem(kind, id);
   renderLocker();
   refreshMeta();
-  shopMessage(`${skin.name} equipped`);
+  shopMessage(`${item.name} equipped`);
 });
 
 // ---------------------------------------------------------------- match flow
 function startMatch() {
-  game.newMatch(selectedMode, profile.skin());
+  game.newMatch(selectedMode, profile.skin(), { glider: profile.gliderDef(), tool: profile.pickaxeDef() });
   renderer.buildWorld(game.world);
   phase = 'playing';
   paused = false;
@@ -276,11 +319,18 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (k === 'r') p.startReload();
-  if (k === '1') p.switchTo(0);
-  if (k === '2') p.switchTo(1);
-  if (k === 'h') p.startHeal('bandage', game);
-  if (k === 'j') p.startHeal('potion', game);
-  if (k === 'k') p.startHeal('medkit', game);
+  if (k >= '1' && k <= '5') p.switchTo(Number(k) - 1);
+  if (k === '6') { if (p.equipTool()) game.toast(profile.pickaxeDef().name); }
+  if (k === 'h') { if (p.startHeal()) game.toast('Using med kit'); }
+  if (k === 'q') {
+    const w = game.dropWeapon(p);
+    if (w) game.toast(`Dropped ${RARITIES[w.rarity].name} ${w.def.name}`);
+  }
+  if (k === 'f') {
+    if (game.buildWall(p)) { game.sfx.pickup(1); game.toast('Wall built'); }
+    else if (p.wood < 25) game.toast('Need 25 wood');
+    else game.toast('No room for a wall');
+  }
   if (k === 'e') {
     if (!p.downed && !downedAllyNear()) {
       const label = game.playerPickup();
@@ -412,8 +462,9 @@ function stepPlayer(dt) {
     return;
   }
 
-  if (p.state === 'ground' && input.mouse.down && p.canFire()) {
-    p.fire(game, p.aim, 1);
+  if (p.state === 'ground' && input.mouse.down) {
+    if (p.toolActive) game.swingTool(p);
+    else if (p.canFire()) p.fire(game, p.aim, 1);
   }
   const w = p.weapon;
   if (w && w.mag <= 0 && p.reloadT <= 0 && p.ammoFor(w) > 0) p.startReload();
@@ -435,12 +486,12 @@ function updateHud() {
   ui.shieldText.textContent = String(Math.ceil(p.shield));
   ui.aliveCount.textContent = String(game.aliveCount());
   ui.killCount.textContent = String(p.kills);
-  ui.bandage.textContent = String(p.heals.bandage);
-  ui.potion.textContent = String(p.heals.potion);
-  ui.medkit.textContent = String(p.heals.medkit);
+  ui.medkit.textContent = String(p.heals);
+  ui.wood.textContent = String(p.wood);
   for (const node of document.querySelectorAll('.heal')) {
     const kind = node.dataset.heal;
-    node.classList.toggle('usable', (p.heals[kind] || 0) > 0 && p.healT <= 0 && !p.downed);
+    const usable = kind === 'wood' ? p.wood >= 25 : p.heals > 0;
+    node.classList.toggle('usable', usable && p.healT <= 0 && !p.downed);
   }
 
   if (s.state === 'wait') {
@@ -471,16 +522,24 @@ function updateHud() {
       slot.style.setProperty('--rar', RARITIES[w.rarity].color);
       slot.classList.add('has');
     }
-    slot.classList.toggle('active', p.slot === i);
+    slot.classList.toggle('active', p.slot === i && !p.toolActive);
   });
+  if (ui.toolSlot) {
+    const tool = p.tool || profile.pickaxeDef();
+    ui.toolName.textContent = tool.name;
+    ui.toolSlot.style.setProperty('--rar', tool.glow || '#a7b0bf');
+    ui.toolSlot.classList.add('has');
+    ui.toolSlot.classList.toggle('active', !!p.toolActive);
+  }
 
   // Squad panel.
   const mates = game.actors.filter((a) => a.team === p.team && a !== p);
   if (mates.length) {
     ui.mates.innerHTML = mates.map((a) => {
       const hp = a.downed ? clamp(a.bleed / 45, 0, 1) * 100 : clamp(a.hp, 0, 100);
+      const rank = a.skill ? a.skill.name : '';
       return `<div class="mate-row ${a.alive ? '' : 'dead'} ${a.downed ? 'down' : ''}">
-        <b>${a.alive ? escapeHtml(a.name) : 'out'}</b>
+        <b>${a.alive ? escapeHtml(a.name) : 'out'}<em>${rank}</em></b>
         <i><span style="width:${a.alive ? hp : 0}%"></span></i>
       </div>`;
     }).join('');
@@ -497,7 +556,7 @@ function updateHud() {
   } else if (loot) {
     const name = loot.kind === 'weapon' ? weaponLabel(loot.weap)
       : loot.kind === 'ammo' ? `+${loot.amount} ${AMMO[loot.ammo].name}`
-        : loot.heal === 'potion' ? 'Shield potion' : loot.heal === 'medkit' ? 'Medkit' : 'Bandages';
+        : `Med kit x${loot.amount || 1}`;
     ui.promptText.textContent = `E · take ${name}`;
     ui.promptFill.style.width = '0%';
   } else if (chest) {
@@ -532,7 +591,7 @@ function updateHud() {
 
   if (p.state === 'fall') ui.dropHint.classList.add('hidden');
   if (p.healT > 0) {
-    ui.toast.textContent = p.healKind === 'potion' ? 'Drinking shield' : p.healKind === 'medkit' ? 'Using medkit' : 'Bandaging';
+    ui.toast.textContent = 'Using med kit';
     ui.toast.classList.add('show');
   }
 }
@@ -642,6 +701,10 @@ window.render_game_to_text = () => JSON.stringify({
     mags: game.player.weapons.map((w) => (w ? w.mag : null)),
     ammo: game.player.ammo,
     heals: game.player.heals,
+    wood: game.player.wood,
+    tool: game.player.tool ? game.player.tool.name : null,
+    glider: game.player.glider ? game.player.glider.name : null,
+    toolActive: !!game.player.toolActive,
     kills: game.player.kills,
     damage: Math.round(game.player.damage),
     place: game.player.place,
@@ -663,7 +726,7 @@ window.render_game_to_text = () => JSON.stringify({
 import('./world.js').then(({ World }) => {
   game.world = new World(12345);
   renderer.buildWorld(game.world);
-  game.player = { x: 4000, y: 4000, aim: 0, state: 'menu', alive: false, weapons: [null, null], hp: 100, shield: 0, heals: {}, name: 'You', team: 0, downed: false };
+  game.player = { x: 4000, y: 4000, aim: 0, state: 'menu', alive: false, weapons: [null, null, null, null, null], hp: 100, shield: 0, heals: 0, wood: 0, name: 'You', team: 0, downed: false, skill: null };
   game.actors = [];
   game.cam.x = 4000;
   game.cam.y = 4000;

@@ -47,12 +47,15 @@
   <div class="weaponbar" id="weaponbar">
     <div class="slot" data-slot="0"><span class="key">1</span><span class="gun">Empty</span><span class="ammo">-</span></div>
     <div class="slot" data-slot="1"><span class="key">2</span><span class="gun">Empty</span><span class="ammo">-</span></div>
+    <div class="slot" data-slot="2"><span class="key">3</span><span class="gun">Empty</span><span class="ammo">-</span></div>
+    <div class="slot" data-slot="3"><span class="key">4</span><span class="gun">Empty</span><span class="ammo">-</span></div>
+    <div class="slot" data-slot="4"><span class="key">5</span><span class="gun">Empty</span><span class="ammo">-</span></div>
+    <div class="slot tool" data-slot="tool"><span class="key">6</span><span class="gun" id="toolName">Pickaxe</span><span class="ammo">-</span></div>
   </div>
 
   <div class="heals" id="healbar">
-    <div class="heal" data-heal="bandage"><b>H</b> Bandage <span id="bandageCount">0</span></div>
-    <div class="heal" data-heal="potion"><b>J</b> Shield <span id="potionCount">0</span></div>
-    <div class="heal" data-heal="medkit"><b>K</b> Medkit <span id="medkitCount">0</span></div>
+    <div class="heal" data-heal="medkit"><b>H</b> Med kit <span id="medkitCount">0</span></div>
+    <div class="heal wood" data-heal="wood"><b>F</b> Wood <span id="woodCount">0</span></div>
   </div>
 
   <div class="drop-hint" id="dropHint">Press <b>SPACE</b> to jump</div>
@@ -61,7 +64,7 @@
   <div class="crosshair" id="crosshair"></div>
 
   <div class="hintbar" id="hintbar">
-    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>1/2 swap</span><span>Hold E revive</span><span>Esc pause</span>
+    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>F wall</span><span>Hold E revive</span><span>Esc pause</span>
   </div>
 
   <div class="debug" id="debug">FPS:60</div>
@@ -142,9 +145,10 @@
     <ul>
       <li><b>Drop</b> — the battle bus crosses the island. Press <b>Space</b> to jump, steer with <b>WASD</b>.</li>
       <li><b>Loot</b> — press <b>E</b> next to a weapon, ammo or heal to take it, and <b>E</b> on chests. Nothing is picked up by walking over it.</li>
-      <li><b>Fight</b> — mouse aim, click to shoot, <b>R</b> reload, <b>1</b>/<b>2</b> swap guns.</li>
+      <li><b>Fight</b> — mouse aim, click to shoot, <b>R</b> reload, <b>1</b>-<b>5</b> for your five gun slots, <b>Q</b> drops the gun in your hands.</li>
+      <li><b>Gather</b> — press <b>6</b> for your pickaxe, swing at a tree for wood, then <b>F</b> builds a plank wall in front of you. Bot teammates do the same.</li>
       <li><b>Revive</b> — in Duo and Squad, going down leaves you crawling. Hold <b>E</b> near a downed ally for 3.6 s.</li>
-      <li><b>Survive</b> — heal with <b>H</b>, <b>J</b>, <b>K</b>. Stay inside the storm circle.</li>
+      <li><b>Survive</b> — press <b>H</b> to use a med kit, which restores health and shield and stacks up to 8. Stay inside the storm circle.</li>
     </ul>
     <button id="howClose" class="primary">Got it</button>
   </div>
@@ -171,9 +175,19 @@
     </div>
     <p class="shop-msg" id="shopMsg"></p>
     <div id="panelShop">
+      <div class="cat-row" id="shopCats">
+        <button class="cat active" data-cat="skin">Outfits</button>
+        <button class="cat" data-cat="glider">Gliders</button>
+        <button class="cat" data-cat="pickaxe">Pickaxes</button>
+      </div>
       <div class="shop-grid" id="shopGrid"></div>
     </div>
     <div id="panelLocker" class="hidden">
+      <div class="cat-row" id="lockerCats">
+        <button class="cat active" data-cat="skin">Outfits</button>
+        <button class="cat" data-cat="glider">Gliders</button>
+        <button class="cat" data-cat="pickaxe">Pickaxes</button>
+      </div>
       <div class="locker" id="locker"></div>
     </div>
     <div id="panelPass" class="hidden">

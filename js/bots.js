@@ -1,4 +1,6 @@
-import { clamp, dist, angleTo, rand, randInt, pick, TAU, approachAngle } from './util.js';
+import { clamp, dist, angleTo, rand, pick, TAU, approachAngle } from './util.js';
+import { RARITIES } from './weapons.js';
+import { WALL_COST } from './game.js';
 
 const PREF_RANGE = {
   pistol: 260, smg: 230, uzi: 210, ar: 380, burst: 340, dmr: 520, lmg: 420,
@@ -14,9 +16,37 @@ function los(game, a, b) {
   return !game.world.blocksShot(a.x, a.y, b.x, b.y);
 }
 
+function weaponValueOf(w) {
+  if (!w) return 0;
+  return (LOOT_VALUE[w.def.id] || 1) + w.rarity * 0.8;
+}
+
 function weaponValue(a) {
   if (!a.weapon) return 0;
   return LOOT_VALUE[a.weapon.def.id] || 1;
+}
+
+function standingMates(bot, game) {
+  return game.actors.filter((m) => m !== bot && m.team === bot.team && m.alive && !m.downed);
+}
+
+function nearestDownedMate(bot, game) {
+  let best = null, bestD = 620;
+  for (const m of game.actors) {
+    if (m === bot || !m.alive || !m.downed || m.team !== bot.team) continue;
+    const d = dist(bot.x, bot.y, m.x, m.y);
+    if (d < bestD) { bestD = d; best = m; }
+  }
+  return best;
+}
+
+// The player leads the squad while standing; otherwise the senior standing mate does.
+function teamLeader(bot, game) {
+  const p = game.player;
+  if (p && p.team === bot.team && p.alive && !p.downed) return p;
+  const mates = standingMates(bot, game);
+  if (!mates.length) return null;
+  return mates[0];
 }
 
 export function updateBot(bot, game, dt) {
@@ -28,11 +58,13 @@ export function updateBot(bot, game, dt) {
     return;
   }
 
-  const p = game.player;
   const world = game.world;
+  const skill = bot.skill || { acc: 1, react: 1, sense: 1, aggro: 1 };
 
   if (bot.state === 'bus') {
-    if (game.bus.t >= (bot.jumpAt || 6)) game.dropFromBus(bot);
+    // Allies wait for the player, then jump beside them.
+    const ready = game.bus.t >= (bot.jumpAt || 6);
+    if (ready && (!bot.isAlly || game.player.state !== 'bus')) game.dropFromBus(bot);
     return;
   }
   if (bot.state === 'fall') {
@@ -50,8 +82,10 @@ export function updateBot(bot, game, dt) {
   if (bot.state !== 'ground') return;
 
   bot.updateTimers(dt, game);
-  bot.hpTimer = (bot.hpTimer || 0) - dt;
   bot.reviveT = bot.reviving ? bot.reviveT : 0;
+  bot.giftCd = Math.max(0, (bot.giftCd || 0) - dt);
+  bot.healShareCd = Math.max(0, (bot.healShareCd || 0) - dt);
+  bot.buildCd = Math.max(0, (bot.buildCd || 0) - dt);
 
   // --- Revive a downed teammate (highest priority when safe).
   const downedMate = nearestDownedMate(bot, game);
@@ -61,6 +95,7 @@ export function updateBot(bot, game, dt) {
     const underFire = threat && threat.d < 300;
     const wantRevive = mateD < 70 ? !underFire : (!threat && bot.hp > 35);
     if (wantRevive) {
+      bot.toolActive = false;
       const d = dist(bot.x, bot.y, downedMate.x, downedMate.y);
       if (d > 44) {
         moveTo(bot, game, downedMate.x, downedMate.y, dt, 1.18);
@@ -88,14 +123,15 @@ export function updateBot(bot, game, dt) {
 
   // --- Perception.
   if (bot.thinkT <= 0) {
-    bot.thinkT = rand(0.18, 0.34);
-    const sight = game.time < 30 ? 430 : game.time < 65 ? 620 : 800;
+    bot.thinkT = rand(0.18, 0.34) / skill.sense;
+    const sight = (game.time < 30 ? 430 : game.time < 65 ? 620 : 800) * skill.sense;
     const seen = findVisibleEnemy(bot, game, sight);
     if (seen) {
       bot.target = seen.a;
       bot.targetSeen = 0;
       bot.lastSeen = { x: seen.a.x, y: seen.a.y };
-      bot.reactT = bot.reactT === undefined ? rand(0.4, 0.85) : Math.min(bot.reactT, rand(0.3, 0.6));
+      if (bot.reactT === undefined) bot.reactT = rand(0.4, 0.85) * skill.react;
+      else bot.reactT = Math.min(bot.reactT, rand(0.3, 0.6) * skill.react);
       shareTarget(bot, game, seen.a);
     } else if (bot.target && (!bot.target.alive || bot.target.downed || dist(bot.x, bot.y, bot.target.x, bot.target.y) > 980)) {
       bot.target = null;
@@ -103,30 +139,76 @@ export function updateBot(bot, game, dt) {
       bot.targetSeen = (bot.targetSeen || 0) + 0.28;
       if (bot.targetSeen > 2.6) { bot.target = null; bot.lastSeen = null; }
     }
-    // Teammate call-outs.
-    if (!bot.target && bot.teamTarget && bot.teamTarget.alive) {
-      const tt = bot.teamTarget;
-      if (dist(bot.x, bot.y, tt.x, tt.y) < 1100 && los(game, bot, tt)) {
-        bot.target = tt;
-        bot.lastSeen = { x: tt.x, y: tt.y };
+
+    // Squad call-outs: help the leader or a mate with a fresh target.
+    if (!bot.target) {
+      const focus = squadFocus(bot, game);
+      if (focus && dist(bot.x, bot.y, focus.x, focus.y) < 1150 && los(game, bot, focus)) {
+        bot.target = focus;
+        bot.lastSeen = { x: focus.x, y: focus.y };
       }
     }
 
     if (!bot.target && (!bot.lastWeaponT || game.time - bot.lastWeaponT > 1.4)) {
-      const item = nearestWeaponItem(bot, game, weaponValue(bot));
+      const unarmed = bot.weaponCount() === 0;
+  const item = nearestWeaponItem(bot, game, weaponValue(bot), unarmed ? 1500 : 640);
       if (item) { bot.lootGoal = item; bot.goalT = 0; }
     }
     if (!bot.target && !bot.healT && !bot.reviving) {
-      const heal = pickHeal(bot, game);
-      if (heal) bot.startHeal(heal, game);
+      // Allies save kits for a mate who is worse off.
+      const hurtMate = bot.isAlly && bot.heals > 0 && standingMates(bot, game)
+        .some((m) => m !== bot && m.heals === 0 && m.hp < 62 && dist(bot.x, bot.y, m.x, m.y) < 460);
+      if (!hurtMate && wantHeal(bot)) bot.startHeal();
     }
   }
   if (bot.reactT > 0) bot.reactT -= dt;
+
+  // Allies never chase a fight far from the squad.
+  if (bot.isAlly && bot.target) {
+    const lead = teamLeader(bot, game);
+    if (lead && lead !== bot) {
+      const away = dist(bot.x, bot.y, lead.x, lead.y);
+      if (away > 620 && dist(lead.x, lead.y, bot.target.x, bot.target.y) > 460) {
+        bot.target = null;
+        bot.lastSeen = null;
+        bot.targetSeen = 3;
+      }
+    }
+  }
+
+  // Drop a wall for cover while patching up.
+  if (bot.healT > 0 && bot.wood >= WALL_COST && bot.buildCd <= 0 && bot.lastSeen) {
+    bot.buildCd = rand(6, 10);
+    bot.aim = angleTo(bot.x, bot.y, bot.lastSeen.x, bot.lastSeen.y);
+    game.buildWall(bot);
+  }
+
+  // --- Squad support: hand off guns and heals, then regroup.
+  if (bot.isAlly && !bot.target && !bot.reviving && !bot.healT) {
+    if (handleGift(bot, game, dt)) return;
+    if (shareHeal(bot, game, dt)) return;
+    // A thin loadout is worth a short detour before falling back in.
+    const hungry = bot.weaponCount() < 3 && !!nearestWeaponItem(bot, game, weaponValue(bot), 620);
+    const regroup = hungry ? null : cohesionGoal(bot, game);
+    if (regroup) {
+      if (dist(bot.x, bot.y, regroup.x, regroup.y) > 22) {
+        moveTo(bot, game, regroup.x, regroup.y, dt, 1.06);
+        const sp = bot.speedNow || bot.speed;
+        bot.vx = Math.cos(bot.moveAngle) * sp;
+        bot.vy = Math.sin(bot.moveAngle) * sp;
+      } else { bot.vx *= 0.6; bot.vy *= 0.6; }
+      applyMove(bot, game, dt);
+      separate(bot, game, dt);
+      guardAim(bot, game, dt);
+      return;
+    }
+  }
 
   const tgt = bot.target;
   let moving = false;
 
   if (tgt && tgt.alive) {
+    if (bot.toolActive) bot.toolActive = false;
     const d = dist(bot.x, bot.y, tgt.x, tgt.y);
     const vis = los(game, bot, tgt);
     if (vis) { bot.lastSeen = { x: tgt.x, y: tgt.y }; bot.targetSeen = 0; }
@@ -134,6 +216,7 @@ export function updateBot(bot, game, dt) {
     bot.aim = approachAngle(bot.aim, aim, dt * 7.5);
     bot.angle = bot.aim;
 
+    maybeSwitchWeapon(bot, game, d);
     if (bot.reactT <= 0 && vis) tryShoot(bot, game, { a: tgt, d }, dt);
 
     const pref = PREF_RANGE[bot.weapon?.def.id] || 300;
@@ -143,13 +226,17 @@ export function updateBot(bot, game, dt) {
       bot.startReload(game);
     }
 
+    // Put a wall between us and the shooter when the fight drags.
+    if (bot.wood >= WALL_COST && bot.hp < 92 && bot.buildCd <= 0 && vis && d > 170 && d < 620) {
+      bot.buildCd = rand(4, 8);
+      game.buildWall(bot);
+    }
+
     if (hurt && d < 460 && !bot.healT) {
-      // Break line of sight and heal.
       const retreat = angleTo(tgt.x, tgt.y, bot.x, bot.y);
       bot.moveAngle = retreat;
       moving = true;
-      const heal = pickHeal(bot, game);
-      if (heal && !vis) bot.startHeal(heal, game);
+      if (wantHeal(bot) && !vis) bot.startHeal();
     } else if (!vis && bot.lastSeen) {
       moveTo(bot, game, bot.lastSeen.x, bot.lastSeen.y, dt, 1);
       moving = true;
@@ -173,10 +260,13 @@ export function updateBot(bot, game, dt) {
     decideGoal(bot, game);
     if (bot.goal) {
       const d = dist(bot.x, bot.y, bot.goal.x, bot.goal.y);
-      if (d > 26) { moveTo(bot, game, bot.goal.x, bot.goal.y, dt, 1); moving = true; }
+      if (d > 26) { moveTo(bot, game, bot.goal.x, bot.goal.y, dt, bot.goal.sprint || 1); moving = true; }
       else bot.goalT = 0;
     }
   }
+
+  // Chop trees for wood when the area is quiet.
+  if (!tgt && !bot.toolActive) bot.toolActive = maybeChop(bot, game, dt);
 
   // Storm avoidance overrides everything but a close fight.
   const s = game.storm;
@@ -184,6 +274,7 @@ export function updateBot(bot, game, dt) {
   if (sd > s.radius - 130) {
     const inFight = tgt && dist(bot.x, bot.y, tgt.x, tgt.y) < 280;
     if (!inFight) {
+      bot.toolActive = false;
       moveTo(bot, game, s.cx, s.cy, dt, 1.35);
       moving = true;
     }
@@ -200,16 +291,18 @@ export function updateBot(bot, game, dt) {
 
   applyMove(bot, game, dt);
   separate(bot, game, dt);
+
+  // Enemies still drift toward their own side when nothing else is happening.
+  if (!bot.isAlly && !tgt) keepNearOwnSquad(bot, game, dt);
 }
 
 function updateDowned(bot, game, dt) {
-  const mates = game.actors.filter((m) => m !== bot && m.team === bot.team && m.alive && !m.downed);
+  const mates = standingMates(bot, game);
   if (!mates.length) {
     if (bot.bleed > 0.6) bot.bleed = 0.6;
     bot.bleed -= dt;
     return;
   }
-  // Crawl toward the closest standing teammate.
   let best = mates[0], bestD = Infinity;
   for (const m of mates) {
     const d = dist(bot.x, bot.y, m.x, m.y);
@@ -227,29 +320,237 @@ function updateDowned(bot, game, dt) {
   if (bot.bleed <= 0) game.eliminate(bot, bot.lastAttacker, 'bleed');
 }
 
-function nearestDownedMate(bot, game) {
-  let best = null, bestD = 620;
-  for (const m of game.actors) {
-    if (m === bot || !m.alive || !m.downed || m.team !== bot.team) continue;
-    const d = dist(bot.x, bot.y, m.x, m.y);
-    if (d < bestD) { bestD = d; best = m; }
-  }
-  return best;
-}
-
 function shareTarget(bot, game, target) {
   for (const m of game.actors) {
     if (m.team === bot.team && m !== bot && m.alive) m.teamTarget = target;
   }
 }
 
-function pickHeal(bot, game) {
-  const safe = !bot.target || (bot.lastSeen && dist(bot.x, bot.y, bot.lastSeen.x, bot.lastSeen.y) > 520);
-  if (bot.heals.medkit > 0 && bot.hp < 60) return 'medkit';
-  if (bot.heals.potion > 0 && bot.shield < 78) return 'potion';
-  if (bot.heals.bandage > 0 && bot.hp < 86) return 'bandage';
-  if (bot.heals.potion > 0 && bot.shield < 100 && bot.hp > 70 && safe) return 'potion';
-  return null;
+function squadFocus(bot, game) {
+  const leader = game.player && game.player.team === bot.team ? game.player : null;
+  if (leader && leader.target && leader.target.alive) return leader.target;
+  if (bot.teamTarget && bot.teamTarget.alive) return bot.teamTarget;
+  let best = null, bestT = -Infinity;
+  for (const m of game.actors) {
+    if (m === bot || m.team !== bot.team || !m.alive) continue;
+    if (m.target && m.target.alive) {
+      const t = m.lastSeen ? 1 : 0.5;
+      if (t > bestT) { bestT = t; best = m.target; }
+    }
+  }
+  return best;
+}
+
+// Where an escort should stand: close behind the leader, or between the
+// leader and the nearest threat while the leader heals or revives.
+function cohesionGoal(bot, game) {
+  const leader = teamLeader(bot, game);
+  if (!leader || leader === bot) return null;
+  const idx = bot.squadIndex || 1;
+  const threat = findVisibleEnemy(bot, game, 620) || findVisibleEnemy(leader, game, 620);
+  if (threat && (leader.healT > 0 || leader.reviving || leader.hp < 45)) {
+    const a = angleTo(leader.x, leader.y, threat.a.x, threat.a.y);
+    return { x: leader.x + Math.cos(a) * 58, y: leader.y + Math.sin(a) * 58 };
+  }
+  const d = dist(bot.x, bot.y, leader.x, leader.y);
+  if (d < 190) return null;
+  const back = leader.aim + Math.PI;
+  const side = (idx % 2 ? 1 : -1) * (48 + idx * 22);
+  return {
+    x: leader.x + Math.cos(back) * 74 + Math.cos(back + Math.PI / 2) * side,
+    y: leader.y + Math.sin(back) * 74 + Math.sin(back + Math.PI / 2) * side,
+  };
+}
+
+function guardAim(bot, game, dt) {
+  const threat = findVisibleEnemy(bot, game, 620);
+  if (threat) {
+    const a = angleTo(bot.x, bot.y, threat.a.x, threat.a.y);
+    bot.aim = approachAngle(bot.aim, a, dt * 6);
+    if (bot.reactT <= 0) tryShoot(bot, game, threat, dt);
+  }
+}
+
+// Hand a spare gun to a teammate with an empty slot.
+function handleGift(bot, game, dt) {
+  if (!bot.gift) {
+    if (bot.giftCd > 0) return false;
+    if (bot.weapons.indexOf(null) >= 0) return false;
+    if (bot.weaponCount() < 2) return false;
+    const mate = mateNeedingWeapon(bot, game);
+    if (!mate) return false;
+    const spare = worstWeaponOf(bot);
+    if (!spare) return false;
+    bot.gift = { mate, weap: spare, t: 6 };
+    bot.giftCd = 6;
+  }
+  const g = bot.gift;
+  g.t -= dt;
+  if (g.t <= 0 || !g.mate.alive || g.mate.downed || bot.weapons.indexOf(g.weap) < 0) {
+    bot.gift = null;
+    return false;
+  }
+
+  const gap = dist(bot.x, bot.y, g.mate.x, g.mate.y);
+  if (gap > 52) {
+    moveTo(bot, game, g.mate.x, g.mate.y, dt, 1.2);
+    const sp = bot.speedNow || bot.speed;
+    bot.vx = Math.cos(bot.moveAngle) * sp * 1.2;
+    bot.vy = Math.sin(bot.moveAngle) * sp * 1.2;
+    applyMove(bot, game, dt);
+    separate(bot, game, dt);
+    return true;
+  }
+  game.dropWeaponFrom(bot, g.weap, g.mate.x + rand(14, -14), g.mate.y + rand(14, -14), g.mate);
+  bot.gift = null;
+  bot.giftCd = 6;
+  return true;
+}
+
+function worstWeaponOf(a) {
+  let worst = null, val = Infinity;
+  for (const w of a.weapons || []) {
+    if (!w) continue;
+    const v = weaponValueOf(w);
+    if (v < val) { val = v; worst = w; }
+  }
+  return worst;
+}
+
+function shareHeal(bot, game, dt) {
+  if (bot.heals < 1 || bot.healShareCd > 0) return false;
+  let mate = null, bestD = 460;
+  for (const m of standingMates(bot, game)) {
+    if (m === bot) continue;
+    if (m.heals > 0) continue;
+    if (m.hp > 58 && bot.heals < 2) continue;
+    if (m.hp > 58 && m.hp > bot.hp + 15) continue;
+    const d = dist(bot.x, bot.y, m.x, m.y);
+    if (d < bestD) { bestD = d; mate = m; }
+  }
+  if (!mate) return false;
+  if (bestD > 46) {
+    moveTo(bot, game, mate.x, mate.y, dt, 1.15);
+    const sp = bot.speedNow || bot.speed;
+    bot.vx = Math.cos(bot.moveAngle) * sp * 1.15;
+    bot.vy = Math.sin(bot.moveAngle) * sp * 1.15;
+    applyMove(bot, game, dt);
+    separate(bot, game, dt);
+    return true;
+  }
+  if (mate === game.player) {
+    if (game.giveHeal(bot, mate, 1)) { bot.healShareCd = 7; return true; }
+    return false;
+  }
+  game.dropHeal(bot, mate.x + rand(20, -20), mate.y + rand(20, -20), 1);
+  bot.healShareCd = 7;
+  return true;
+}
+
+function worstWeaponValue(a) {
+  if (!a.weapons) return 0;
+  let worst = Infinity;
+  for (const w of a.weapons) worst = Math.min(worst, weaponValueOf(w));
+  return worst === Infinity ? 0 : worst;
+}
+
+function bestWeaponValue(a) {
+  let best = 0;
+  for (const w of a.weapons || []) best = Math.max(best, weaponValueOf(w));
+  return best;
+}
+
+function mateNeedingWeapon(bot, game) {
+  let best = null, bestD = 460;
+  for (const m of standingMates(bot, game)) {
+    if (m === bot || m.downed || m.weapons.indexOf(null) < 0) continue;
+    if (bestWeaponValue(m) >= 3.2) continue;
+    const d = dist(bot.x, bot.y, m.x, m.y);
+    if (d < bestD) { bestD = d; best = m; }
+  }
+  return best;
+}
+
+// Pick the gun that suits the current range, and hop to it mid-fight.
+function maybeSwitchWeapon(bot, game, d) {
+  if (bot.switchCd > 0) return;
+  const cur = bot.weapon;
+  let bestSlot = -1, bestScore = -Infinity;
+  for (let i = 0; i < bot.weapons.length; i++) {
+    const w = bot.weapons[i];
+    if (!w) continue;
+    const pref = PREF_RANGE[w.def.id] || 300;
+    const fit = 1 / (1 + Math.abs(d - pref) / Math.max(110, pref));
+    const ammo = (bot.ammo[w.def.ammo] || 0) + w.mag * 2;
+    let score = fit * 5 + RARITIES[w.rarity].mult * 0.7 + (LOOT_VALUE[w.def.id] || 1) * 0.12;
+    if (ammo <= 0) score -= 5;
+    if (w === cur) score += 0.35;
+    if (score > bestScore) { bestScore = score; bestSlot = i; }
+  }
+  if (bestSlot < 0) return;
+  const curScore = cur ? (() => {
+    const pref = PREF_RANGE[cur.def.id] || 300;
+    const fit = 1 / (1 + Math.abs(d - pref) / Math.max(110, pref));
+    const ammo = (bot.ammo[cur.def.ammo] || 0) + cur.mag * 2;
+    return fit * 5 + RARITIES[cur.rarity].mult * 0.7 + (LOOT_VALUE[cur.def.id] || 1) * 0.12 + 0.35 - (ammo <= 0 ? 5 : 0);
+  })() : -Infinity;
+  if (bestSlot !== bot.slot && bestScore > curScore + 0.45) {
+    bot.slot = bestSlot;
+    bot.toolActive = false;
+    bot.reloadT = 0;
+    bot.switchCd = 1.1;
+  }
+}
+
+function maybeChop(bot, game, dt) {
+  if (bot.wood >= WALL_COST * 2) return false;
+  if (bot.chopTree && bot.chopTree.dead) bot.chopTree = null;
+  if (!bot.chopTree) {
+    bot.chopTree = game.nearestTree(bot.x, bot.y, 420);
+    if (!bot.chopTree) return false;
+  }
+  const t = bot.chopTree;
+  const d = dist(bot.x, bot.y, t.x, t.y);
+  if (d > t.r + 34) {
+    moveTo(bot, game, t.x, t.y, dt, 1);
+    const sp = (bot.speedNow || bot.speed) * 0.9;
+    bot.vx = Math.cos(bot.moveAngle) * sp;
+    bot.vy = Math.sin(bot.moveAngle) * sp;
+    applyMove(bot, game, dt);
+    separate(bot, game, dt);
+    return false;
+  }
+  bot.vx *= 0.5; bot.vy *= 0.5;
+  bot.aim = angleTo(bot.x, bot.y, t.x, t.y);
+  if (bot.swingT <= 0) game.swingTool(bot);
+  return true;
+}
+
+function keepNearOwnSquad(bot, game, dt) {
+  if (bot.team === 0) return;
+  let cx = 0, cy = 0, n = 0;
+  for (const m of game.actors) {
+    if (m === bot || m.team !== bot.team || !m.alive) continue;
+    cx += m.x; cy += m.y; n++;
+  }
+  if (!n) return;
+  cx /= n; cy /= n;
+  const d = dist(bot.x, bot.y, cx, cy);
+  if (d < 460) return;
+  moveTo(bot, game, cx, cy, dt, 1);
+  const sp = bot.speedNow || bot.speed;
+  bot.vx = lerpTo(bot.vx, Math.cos(bot.moveAngle) * sp, dt * 3);
+  bot.vy = lerpTo(bot.vy, Math.sin(bot.moveAngle) * sp, dt * 3);
+  applyMove(bot, game, dt);
+  separate(bot, game, dt);
+}
+
+function lerpTo(v, target, k) { return v + (target - v) * clamp(k, 0, 1); }
+
+function wantHeal(bot) {
+  if (bot.heals <= 0) return false;
+  if (bot.hp < 88) return true;
+  return bot.shield < 70 && bot.hp > 55;
 }
 
 function findVisibleEnemy(bot, game, range) {
@@ -267,20 +568,15 @@ function findVisibleEnemy(bot, game, range) {
 
 function tryShoot(bot, game, threat, dt) {
   const tgt = threat.a;
+  if (bot.toolActive) bot.toolActive = false;
   const w = bot.weapon;
-  if (!w) {
-    if (threat.d < 200) {
-      const punch = bot.weapons.find((x) => x);
-      if (punch) bot.slot = bot.weapons.indexOf(punch);
-    }
-    return;
-  }
+  if (!w) return;
   if (bot.reloadT > 0 || bot.healT > 0) return;
   if (w.mag <= 0) {
     if ((bot.ammo[w.def.ammo] || 0) > 0) bot.startReload(game);
     else {
       const alt = bot.weapons.map((x, i) => (x && x !== w && x.mag > 0 ? i : -1)).filter((i) => i >= 0);
-      if (alt.length) bot.slot = alt[0];
+      if (alt.length) { bot.slot = alt[0]; bot.switchCd = 0.8; }
     }
     return;
   }
@@ -296,7 +592,7 @@ function tryShoot(bot, game, threat, dt) {
   bot.angle = a;
 
   const early = game.time < 26;
-  const acc = (early ? 0.55 : 0.82) * (bot.hp < 40 ? 0.8 : 1) * clamp(1.15 - threat.d / 1200, 0.55, 1.1);
+  const acc = (early ? 0.55 : 0.82) * (bot.skill?.acc || 1) * (bot.hp < 40 ? 0.8 : 1) * clamp(1.15 - threat.d / 1200, 0.55, 1.1);
   if (bot.fire(game, a, acc)) {
     const sniper = w.def.id === 'sniper' || w.def.id === 'dmr';
     const lmg = w.def.id === 'lmg' || w.def.id === 'minigun';
@@ -305,6 +601,7 @@ function tryShoot(bot, game, threat, dt) {
       : sniper ? rand(1.7, 3.0)
         : lmg ? rand(0.9, 1.7)
           : rand(0.85, 1.8);
+    bot.firePause *= 1.1 - (bot.skill?.aggro || 1) * 0.12;
     if (Math.random() < 0.45) bot.firePause += rand(0.5, 1.2);
   }
 }
@@ -329,7 +626,10 @@ function decideGoal(bot, game) {
     else { bot.goal = bot.lootGoal; bot.goalT = 2.5; return; }
   }
 
-  const item = nearestWeaponItem(bot, game, weaponValue(bot));
+  const unarmed = bot.weaponCount() === 0;
+  const leader = bot.isAlly ? teamLeader(bot, game) : null;
+  let item = nearestWeaponItem(bot, game, weaponValue(bot), unarmed ? 1500 : 640);
+  if (item && leader && dist(leader.x, leader.y, item.x, item.y) > 620) item = null;
   if (item) {
     bot.lootGoal = item;
     bot.goal = item;
@@ -337,18 +637,40 @@ function decideGoal(bot, game) {
     return;
   }
 
+  // Stock up on wood for walls when nothing else is pressing.
+  if (bot.wood < WALL_COST) {
+    const tree = bot.chopTree && !bot.chopTree.dead ? bot.chopTree : game.nearestTree(bot.x, bot.y, 300);
+    if (tree && (!leader || dist(leader.x, leader.y, tree.x, tree.y) < 560)) {
+      bot.chopTree = tree;
+      bot.goal = tree;
+      bot.goalT = rand(3, 5);
+      return;
+    }
+  }
+
   const chest = nearestChestForBot(bot, game);
-  if (chest && bot.weapons.filter(Boolean).length < 2) {
+  if (chest && bot.weaponCount() < 4) {
     bot.goal = chest;
     bot.goalT = 3;
     return;
   }
 
+  // Allies regroup with the squad instead of roaming alone.
+  if (bot.isAlly && bot.weaponCount() > 0) {
+    const regroup = cohesionGoal(bot, game);
+    if (regroup) {
+      bot.goal = regroup;
+      bot.goalT = rand(1.6, 2.6);
+      return;
+    }
+  }
+
   // Hunt the closest enemy once the early loot phase is over. In a small
   // final circle bots sweep the whole zone so matches cannot stall.
   const shrinking = game.storm.radius < 700;
-  if ((game.time > 35 || shrinking) && bot.weapon) {
-    const prey = nearestEnemyAny(bot, game, shrinking ? 3200 : 1050);
+  const aggro = bot.skill?.aggro || 1;
+  if ((game.time > 35 / aggro || shrinking) && bot.weapon) {
+    const prey = nearestEnemyAny(bot, game, shrinking ? 3200 : 1050 * aggro);
     if (prey) {
       bot.goal = { x: prey.x + rand(90, -90), y: prey.y + rand(90, -90) };
       bot.goalT = rand(2.4, 4.5);
@@ -356,8 +678,16 @@ function decideGoal(bot, game) {
     }
   }
 
-  // Hold near the storm centre with a little scatter so squads spread out.
   const s = game.storm;
+  if (leader) {
+    const back = leader.aim + Math.PI;
+    bot.goal = {
+      x: clamp(leader.x + Math.cos(back) * 80, 200, game.world.size - 200),
+      y: clamp(leader.y + Math.sin(back) * 80, 200, game.world.size - 200),
+    };
+    bot.goalT = rand(3, 6);
+    return;
+  }
   const a = rand(TAU);
   const r = rand(s.radius * 0.55, 40);
   bot.goal = {
@@ -377,23 +707,23 @@ function nearestChestForBot(bot, game) {
   return best;
 }
 
-function nearestWeaponItem(bot, game, curValue) {
+function nearestWeaponItem(bot, game, curValue, radius = 640) {
   let best = null, bestScore = -Infinity;
-  const wantHeal = bot.hp < 85 || bot.shield < 60 || bot.heals.bandage + bot.heals.potion + bot.heals.medkit < 3;
+  const want = bot.hp < 88 || bot.shield < 70 || bot.heals < 3;
   for (const it of game.items) {
     if (it.taken) continue;
     const d = dist(bot.x, bot.y, it.x, it.y);
-    if (d > 640) continue;
-    let score = -d * 0.02;
+    if (d > radius) continue;
+    let score = -d * 0.012;
     if (it.kind === 'weapon') {
-      const v = LOOT_VALUE[it.weap.def.id] || 1;
+      const v = weaponValueOf(it.weap);
       if (v <= curValue && bot.weapon) continue;
       score += v * 2.2;
     } else if (it.kind === 'heal') {
-      if (!wantHeal) continue;
+      if (!want) continue;
       score += 2.4;
     } else if (it.kind === 'ammo') {
-      if (bot.weapon && it.ammo !== bot.weapon.def.ammo) continue;
+      if (bot.weapon && it.ammo !== bot.weapon.def.ammo && !bot.weapons.some((w) => w && w.def.ammo === it.ammo)) continue;
       score += 0.9;
     }
     if (score > bestScore) { bestScore = score; best = it; }

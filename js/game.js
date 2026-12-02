@@ -2,7 +2,8 @@ import {
   clamp, dist, angleTo, rand, pick, randInt, TAU, formatTime, lerp,
 } from './util.js';
 import { World } from './world.js';
-import { Actor, BOT_NAMES } from './actors.js';
+import { Actor, BOT_NAMES, rollSkill } from './actors.js';
+import { SKINS, GLIDERS, PICKAXES } from './meta.js';
 import { updateBot } from './bots.js';
 import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
 
@@ -34,6 +35,10 @@ const LOOT_BY_WEAPON = {
 };
 
 export const REVIVE_TIME = 3.6;
+export const HEAL_STACK = 8;
+export const WALL_COST = 25;
+export const WALL_HP = 320;
+export const WOOD_PER_TREE = 30;
 
 export class Game {
   constructor(sfx) {
@@ -65,7 +70,7 @@ export class Game {
     this.reviveHint = null;
   }
 
-  newMatch(mode = 'solo', presetSkin = null) {
+  newMatch(mode = 'solo', presetSkin = null, opts = {}) {
     this.mode = mode;
     const modeDef = MODES[mode] || MODES.solo;
     const teamSize = modeDef.teamSize;
@@ -114,6 +119,7 @@ export class Game {
     const p = new Actor({
       id: 0, name: 'You', isBot: false, x: this.bus.x, y: this.bus.y,
       team: 0, preset: presetSkin,
+      glider: opts.glider || null, tool: opts.tool || null,
     });
     this.player = p;
     this.actors.push(p);
@@ -130,7 +136,13 @@ export class Game {
     };
     const spawnBot = (team, ally) => {
       const jt = rand(this.bus.dur - 15, 3);
-      const b = new Actor({ id: idx++, name: nameFor(), isBot: true, isAlly: ally, team, x: this.bus.x, y: this.bus.y });
+      const presetSkin = pick(SKINS);
+      const b = new Actor({
+        id: idx++, name: nameFor(), isBot: true, isAlly: ally, team, x: this.bus.x, y: this.bus.y,
+        preset: presetSkin, glider: pick(GLIDERS), tool: pick(PICKAXES), skill: rollSkill(ally),
+      });
+      b.squadIndex = ally ? alliesSpawned++ : 0;
+      b.loadoutT = rand(1.5);
       b.jumpAt = jt;
       const jx = path.sx + (path.ex - path.sx) * (jt / this.bus.dur);
       const jy = path.sy + (path.ey - path.sy) * (jt / this.bus.dur);
@@ -150,14 +162,19 @@ export class Game {
       if (ally) {
         b.landX = clamp(this.player.landX || b.landX, 300, S - 300);
         b.landY = clamp(this.player.landY || b.landY, 300, S - 300);
+        // Squad mates hit the ground with a sidearm so they can cover you.
+        b.weapons[0] = makeWeapon('pistol', rollRarity(0, 0.02));
+        b.slot = 0;
+        b.giveAmmo('light', 48);
       }
-      b.heals = { bandage: 1, potion: 1, medkit: 0 };
+      b.heals = 2;
       b.thinkT = rand(0.5);
       b.strafeDir = Math.random() < 0.5 ? 1 : -1;
       b.goalT = rand(4);
       this.actors.push(b);
       return b;
     };
+    let alliesSpawned = 0;
     for (let i = 1; i < teamSize; i++) spawnBot(0, true);
     for (let t = 1; t < teamCount; t++) {
       for (let m = 0; m < teamSize; m++) spawnBot(t, false);
@@ -186,7 +203,7 @@ export class Game {
         const amount = type === 'shells' ? randInt(8, 16) : type === 'heavy' ? randInt(24, 42) : randInt(26, 46);
         this.items.push({ kind: 'ammo', x: spot.x, y: spot.y, ammo: type, amount, bob: rand(TAU) });
       } else if (r < 0.96) {
-        this.items.push({ kind: 'heal', x: spot.x, y: spot.y, heal: pick(['bandage', 'bandage', 'potion', 'potion', 'medkit']), bob: rand(TAU) });
+        this.items.push({ kind: 'heal', x: spot.x, y: spot.y, amount: 1, bob: rand(TAU) });
       } else {
         this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), 3), bob: rand(TAU) });
       }
@@ -212,7 +229,19 @@ export class Game {
     actor.y = this.bus.y + rand(26, -26);
     actor.landX = actor.landX || actor.x;
     actor.landY = actor.landY || actor.y;
-    if (!actor.isBot) { actor.landX = actor.x; actor.landY = actor.y; }
+    if (!actor.isBot) {
+      actor.landX = actor.x;
+      actor.landY = actor.y;
+      // Allies jump right behind the player so the squad forms up on landing.
+      for (const a of this.actors) {
+        if (!a.isAlly || a.state !== 'bus') continue;
+        a.jumpAt = Math.min(a.jumpAt ?? 99, this.bus.t + rand(0.2, 1.4));
+      }
+    }
+    if (actor.isAlly && this.player.state !== 'bus') {
+      actor.landX = clamp(this.player.x + rand(230, -230), 300, this.world.size - 300);
+      actor.landY = clamp(this.player.y + rand(230, -230), 300, this.world.size - 300);
+    }
   }
 
   spawnBullet(opts) {
@@ -477,17 +506,35 @@ export class Game {
     if (a.state !== 'ground' || !a.alive || a.downed) return;
     for (const it of this.items) {
       if (it.taken) continue;
-      if (dist(a.x, a.y, it.x, it.y) > (a.isBot ? 32 : 36)) continue;
+      const reach = it.giftTo ? (it.giftTo === a ? 90 : 32) : (a.isBot ? 32 : 36);
+      if (dist(a.x, a.y, it.x, it.y) > reach) continue;
       if (it.kind === 'weapon') {
-        const cur = a.weapon;
-        if (cur && a.isBot && RARITIES[it.weap.rarity].mult <= RARITIES[cur.rarity].mult && a.weapons.indexOf(null) < 0) continue;
-        const empty = a.weapons.indexOf(null);
-        if (empty < 0) {
-          a.weapons[a.slot] = it.weap;
+        if (a.isBot) {
+          const empty = a.weapons.indexOf(null);
+          if (empty >= 0) {
+            a.weapons[empty] = it.weap;
+          } else {
+            let worst = -1, worstValue = Infinity;
+            for (let i = 0; i < a.weapons.length; i++) {
+              const v = weaponValueOf(a.weapons[i]);
+              if (v < worstValue) { worstValue = v; worst = i; }
+            }
+            if (worst < 0 || weaponValueOf(it.weap) <= worstValue) continue;
+            const old = a.weapons[worst];
+            if (old) this.items.push({ kind: 'weapon', x: a.x + rand(26, -26), y: a.y + rand(26, -26), weap: old, bob: rand(TAU) });
+            a.weapons[worst] = it.weap;
+            a.slot = worst;
+          }
         } else {
-          a.weapons[empty] = it.weap;
-          a.slot = empty;
+          const empty = a.weapons.indexOf(null);
+          if (empty >= 0) {
+            a.weapons[empty] = it.weap;
+            a.slot = empty;
+          } else {
+            a.weapons[a.slot] = it.weap;
+          }
         }
+        a.toolActive = false;
         a.giveAmmo(it.weap.def.ammo, it.weap.def.mag * 2);
         it.taken = true;
         if (!a.isBot) { this.sfx.pickup(it.weap.rarity); this.toast(weaponLabel(it.weap)); }
@@ -496,12 +543,12 @@ export class Game {
         it.taken = true;
         if (!a.isBot) { this.sfx.pickup(0); this.toast(`+${it.amount} ${AMMO[it.ammo].name}`); }
       } else if (it.kind === 'heal') {
-        if ((a.heals[it.heal] || 0) >= 5) continue;
-        a.heals[it.heal] = (a.heals[it.heal] || 0) + 1;
+        if (a.heals >= HEAL_STACK) continue;
+        a.heals = Math.min(HEAL_STACK, a.heals + (it.amount || 1));
         it.taken = true;
         if (!a.isBot) {
           this.sfx.pickup(1);
-          this.toast(it.heal === 'potion' ? 'Shield potion' : it.heal === 'medkit' ? 'Medkit' : 'Bandages');
+          this.toast(`Med kit x${it.amount || 1}`);
         }
       }
     }
@@ -545,13 +592,126 @@ export class Game {
       return `+${it.amount} ${AMMO[it.ammo].name}`;
     }
     if (it.kind === 'heal') {
-      if ((p.heals[it.heal] || 0) >= 5) return null;
-      p.heals[it.heal] = (p.heals[it.heal] || 0) + 1;
+      if (p.heals >= HEAL_STACK) return null;
+      p.heals = Math.min(HEAL_STACK, p.heals + (it.amount || 1));
       it.taken = true;
       this.sfx.pickup(1);
-      return it.heal === 'potion' ? 'Shield potion' : it.heal === 'medkit' ? 'Medkit' : 'Bandages';
+      return `Med kit x${it.amount || 1}`;
     }
     return null;
+  }
+
+  // Drop the equipped gun on the ground, keeping its ammo in the magazine.
+  dropWeapon(a) {
+    if (!a || !a.alive || a.downed) return null;
+    const w = a.weapon;
+    if (!w) return null;
+    const x = a.x + Math.cos(a.aim) * 26;
+    const y = a.y + Math.sin(a.aim) * 26;
+    // A dropped gun is offered to the closest standing team mate.
+    let giftTo = null, bestD = 150;
+    for (const m of this.actors) {
+      if (m === a || m.team !== a.team || !m.alive || m.downed) continue;
+      const d = dist(a.x, a.y, m.x, m.y);
+      if (d < bestD) { bestD = d; giftTo = m; }
+    }
+    this.items.push({ kind: 'weapon', x, y, weap: w, bob: rand(TAU), giftTo });
+    a.weapons[a.slot] = null;
+    a.toolActive = false;
+    this.burst(x, y, '#ffd23f', 6, 90, 0.3, 3);
+    return w;
+  }
+
+  dropWeaponFrom(a, w, x, y, giftTo = null) {
+    const i = a.weapons.indexOf(w);
+    if (i < 0) return false;
+    a.weapons[i] = null;
+    if (a.slot === i) a.slot = Math.max(0, a.weapons.findIndex(Boolean));
+    this.items.push({ kind: 'weapon', x, y, weap: w, bob: rand(TAU), giftTo });
+    return true;
+  }
+
+  dropHeal(a, x, y, amount = 1) {
+    if (a.heals <= 0) return false;
+    const n = Math.min(amount, a.heals);
+    a.heals -= n;
+    this.items.push({ kind: 'heal', x, y, amount: n, bob: rand(TAU) });
+    return true;
+  }
+
+  // A teammate hands a med kit straight to the player.
+  giveHeal(a, target, amount = 1) {
+    if (a.heals <= 0) return false;
+    if ((target.heals || 0) >= HEAL_STACK) return false;
+    const n = Math.min(amount, a.heals, HEAL_STACK - (target.heals || 0));
+    a.heals -= n;
+    target.heals = (target.heals || 0) + n;
+    if (target === this.player) this.toast(`Mate shared a med kit x${n}`);
+    return true;
+  }
+
+  nearestTree(x, y, maxD) {
+    let best = null, bestD = maxD * maxD;
+    for (const t of this.world.trees) {
+      if (t.dead) continue;
+      const d2 = (t.x - x) ** 2 + (t.y - y) ** 2;
+      if (d2 < bestD) { bestD = d2; best = t; }
+    }
+    return best;
+  }
+
+  // One pickaxe swing: fells a tree for wood, or chips an enemy in reach.
+  swingTool(a) {
+    if (!a || !a.alive || a.downed || a.swingT > 0) return false;
+    a.swingT = 0.42;
+    const reach = 54;
+    const tx = a.x + Math.cos(a.aim) * 34;
+    const ty = a.y + Math.sin(a.aim) * 34;
+    let hit = false;
+    const tree = this.world.trees.find((t) => !t.dead && dist(t.x, t.y, tx, ty) < t.r + 22);
+    if (tree) {
+      tree.hp = (tree.hp ?? 3) - 1;
+      this.burst(tree.x, tree.y, '#7bc950', 8, 130, 0.4, 3);
+      this.sfx.pickup(0);
+      if (tree.hp <= 0) {
+        tree.dead = true;
+        tree.hitT = 0;
+        a.wood = Math.min(100, a.wood + WOOD_PER_TREE);
+        this.ring(tree.x, tree.y, '#7bc950', tree.r);
+        this.burst(tree.x, tree.y, '#7a4a2b', 14, 190, 0.6, 4);
+        this.burst(tree.x, tree.y, '#e3cfa4', 10, 160, 0.5, 3);
+        if (a === this.player) this.toast(`+${WOOD_PER_TREE} wood`);
+      }
+      hit = true;
+    }
+    for (const o of this.actors) {
+      if (o === a || !o.alive || o.team === a.team || o.state !== 'ground') continue;
+      if (dist(o.x, o.y, tx, ty) < o.r + 20) {
+        o.takeDamage(16, a, this);
+        this.burst(o.x, o.y, '#ffd9a0', 5, 140, 0.3, 3);
+        hit = true;
+      }
+    }
+    if (!hit) this.burst(tx, ty, '#d8c9a8', 3, 90, 0.2, 2);
+    return true;
+  }
+
+  // Place a plank wall in front of the actor, paid for with wood.
+  buildWall(a) {
+    if (!a || !a.alive || a.downed) return false;
+    if (a.wood < WALL_COST) return false;
+    const cx = a.x + Math.cos(a.aim) * 52;
+    const cy = a.y + Math.sin(a.aim) * 52;
+    const vertical = Math.abs(Math.cos(a.aim)) >= Math.abs(Math.sin(a.aim));
+    const w = vertical ? 22 : 148;
+    const h = vertical ? 148 : 22;
+    const x = clamp(cx - w / 2, 40, this.world.size - w - 40);
+    const y = clamp(cy - h / 2, 40, this.world.size - h - 40);
+    if (!this.world.wallFree(x, y, w, h)) return false;
+    a.wood -= WALL_COST;
+    const wall = this.world.addWall(x, y, w, h, { hp: WALL_HP, owner: a });
+    this.burst(cx, cy, '#c89b62', 10, 120, 0.4, 3);
+    return wall;
   }
 
   nearestChest(x, y, maxD) {
@@ -583,7 +743,7 @@ export class Game {
       if (r < 0.58) {
         this.items.push({ kind: 'weapon', x, y, weap: makeWeapon(weightedWeapon(), rollRarity(1, 0.25)), bob: rand(TAU) });
       } else if (r < 0.82) {
-        this.items.push({ kind: 'heal', x, y, heal: pick(['potion', 'medkit', 'potion']), bob: rand(TAU) });
+        this.items.push({ kind: 'heal', x, y, amount: 2, bob: rand(TAU) });
       } else {
         const type = pick(['heavy', 'light', 'shells', 'rockets']);
         this.items.push({ kind: 'ammo', x, y, ammo: type, amount: type === 'rockets' ? 2 : type === 'shells' ? 12 : 36, bob: rand(TAU) });
@@ -669,7 +829,7 @@ export class Game {
       this.items.push({ kind: 'weapon', x: victim.x + rand(28, -28), y: victim.y + rand(28, -28), weap: w, bob: rand(TAU) });
     }
     this.items.push({ kind: 'ammo', x: victim.x, y: victim.y + 22, ammo: pick(['light', 'heavy', 'shells']), amount: 30, bob: rand(TAU) });
-    if (victim.heals.potion > 0) this.items.push({ kind: 'heal', x: victim.x + 24, y: victim.y, heal: 'potion', bob: rand(TAU) });
+    if (victim.heals > 0) this.items.push({ kind: 'heal', x: victim.x + 24, y: victim.y, amount: Math.min(3, victim.heals), bob: rand(TAU) });
 
     const causeText = cause === 'storm' ? 'the storm' : cause === 'bleed' ? 'bleeding out' : killer ? killer.name : 'the storm';
     this.killfeed.push({ killer: killer ? killer.name : 'Storm', victim: victim.name, life: 6, mine: killer === this.player || victim === this.player, cause: causeText });
@@ -719,6 +879,12 @@ export class Game {
 
   aliveCount() { return this.actors.filter((a) => a.alive).length; }
   stormLabel() { return formatTime(this.storm.timer); }
+}
+
+function weaponValueOf(w) {
+  if (!w) return 0;
+  const base = { pistol: 1, smg: 3, uzi: 2, ar: 5, burst: 4, dmr: 5, lmg: 5, shotgun: 3, tactical: 4, sniper: 6, deagle: 4, minigun: 7, rpg: 6, launcher: 6 }[w.def.id] || 1;
+  return base + w.rarity * 0.8;
 }
 
 function weightedWeapon() {

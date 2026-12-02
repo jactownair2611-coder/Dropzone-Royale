@@ -21,6 +21,30 @@ export const SKINS = [
   { id: 'midnight', name: 'Midnight Op', price: 1500, shirt: '#1f2740', pants: '#0f1526', skin: '#9c6b43', hair: '#1c1c28', hat: 'helmet', hatColor: '#3b4a7a' },
 ];
 
+export const GLIDERS = [
+  { id: 'classic', name: 'Classic Chute', tier: 0, primary: '#ff7a3d', secondary: '#fff3d2', accent: '#3b2f57', pattern: 'stripes' },
+  { id: 'skywave', name: 'Sky Wave', tier: 3, primary: '#3fa9f5', secondary: '#bfe9ff', accent: '#fff8e8', pattern: 'split' },
+  { id: 'leaflet', name: 'Leaflet', tier: 8, primary: '#7bc950', secondary: '#e6ffcc', accent: '#2f6b2a', pattern: 'dots' },
+  { id: 'sunburst', name: 'Sunburst', tier: 14, primary: '#ffd23f', secondary: '#ff9f43', accent: '#7a4a2b', pattern: 'star' },
+  { id: 'stormwing', name: 'Storm Wing', tier: 22, primary: '#5f6caf', secondary: '#c9d4ff', accent: '#241b3a', pattern: 'split' },
+  { id: 'bubble', name: 'Bubble Glide', price: 250, primary: '#ff8fc7', secondary: '#ffe3f1', accent: '#c2185b', pattern: 'dots' },
+  { id: 'neonwing', name: 'Neon Wing', price: 550, primary: '#ff2e88', secondary: '#7cf5ff', accent: '#1b1030', pattern: 'stripes' },
+  { id: 'comet', name: 'Comet Tail', price: 900, primary: '#ffb830', secondary: '#fff3d2', accent: '#c0392b', pattern: 'star' },
+  { id: 'voidwing', name: 'Void Wing', price: 1400, primary: '#3b3550', secondary: '#8e6bff', accent: '#0f1526', pattern: 'star' },
+];
+
+export const PICKAXES = [
+  { id: 'basic', name: 'Field Pick', tier: 0, head: '#a7b0bf', handle: '#7a4a2b', glow: '#d7dee6', shape: 'pick' },
+  { id: 'splinter', name: 'Splinter', tier: 5, head: '#c98d5c', handle: '#4a3324', glow: '#f0c48a', shape: 'axe' },
+  { id: 'tidal', name: 'Tidal Pick', tier: 11, head: '#4cc9f0', handle: '#2f4858', glow: '#bfe9ff', shape: 'pick' },
+  { id: 'emberaxe', name: 'Ember Axe', tier: 18, head: '#ff7a3d', handle: '#2b1d16', glow: '#ffd23f', shape: 'axe' },
+  { id: 'goldpick', name: 'Gold Pick', tier: 27, head: '#ffd23f', handle: '#7a4a2b', glow: '#fff3d2', shape: 'pick' },
+  { id: 'candy', name: 'Candy Cutter', price: 200, head: '#ff5d8f', handle: '#fff8e8', glow: '#ffd6e4', shape: 'axe' },
+  { id: 'chrome', name: 'Chrome Breaker', price: 480, head: '#dfe8f0', handle: '#3b3b58', glow: '#ffffff', shape: 'hammer' },
+  { id: 'toxic', name: 'Toxic Tap', price: 750, head: '#e8ff5b', handle: '#2a3f2f', glow: '#b8ff8a', shape: 'pick' },
+  { id: 'midas', name: 'Midas Maul', price: 1200, head: '#ffb830', handle: '#4a3d6b', glow: '#fff3d2', shape: 'hammer' },
+];
+
 export const TIER_XP = 900;
 export const MAX_TIER = 30;
 
@@ -40,7 +64,20 @@ const TIER_REWARDS = (() => {
 export const PASS = TIER_REWARDS;
 
 export const SHOP_SKINS = SKINS.filter((s) => (s.price || 0) > 0);
+export const SHOP_GLIDERS = GLIDERS.filter((g) => (g.price || 0) > 0);
+export const SHOP_PICKAXES = PICKAXES.filter((p) => (p.price || 0) > 0);
 export const SKIN_COUNT = SKINS.length;
+
+export const ITEM_POOLS = {
+  skin: SKINS,
+  glider: GLIDERS,
+  pickaxe: PICKAXES,
+};
+
+export function itemById(kind, id) {
+  const pool = ITEM_POOLS[kind] || [];
+  return pool.find((it) => it.id === id) || null;
+}
 
 const SAVE_KEY = 'dropzone-royale-profile-v1';
 
@@ -55,6 +92,10 @@ function defaults() {
     bestPlace: 40,
     ownedSkins: ['rookie'],
     equipped: 'rookie',
+    ownedGliders: ['classic'],
+    glider: 'classic',
+    ownedPickaxes: ['basic'],
+    pickaxe: 'basic',
     claimedTiers: 0,
     titles: [],
   };
@@ -91,6 +132,8 @@ export const profile = {
       coins: this.coins, xp: this.xp, matches: this.matches, wins: this.wins,
       kills: this.kills, damage: this.damage, bestPlace: this.bestPlace,
       ownedSkins: this.ownedSkins, equipped: this.equipped,
+      ownedGliders: this.ownedGliders, glider: this.glider,
+      ownedPickaxes: this.ownedPickaxes, pickaxe: this.pickaxe,
       claimedTiers: this.claimedTiers, titles: this.titles,
     }));
   },
@@ -104,6 +147,46 @@ export const profile = {
   },
   skin() {
     return SKINS.find((s) => s.id === this.equipped) || SKINS[0];
+  },
+  gliderDef() {
+    return GLIDERS.find((g) => g.id === this.glider) || GLIDERS[0];
+  },
+  pickaxeDef() {
+    return PICKAXES.find((p) => p.id === this.pickaxe) || PICKAXES[0];
+  },
+  ownItem(kind, id) {
+    if (kind === 'skin') return this.ownedSkins.includes(id);
+    if (kind === 'glider') return this.ownedGliders.includes(id);
+    if (kind === 'pickaxe') return this.ownedPickaxes.includes(id);
+    return false;
+  },
+  equippedFor(kind) {
+    if (kind === 'skin') return this.equipped;
+    if (kind === 'glider') return this.glider;
+    if (kind === 'pickaxe') return this.pickaxe;
+    return null;
+  },
+  equipItem(kind, id) {
+    if (!this.ownItem(kind, id)) return false;
+    if (kind === 'skin') this.equipped = id;
+    else if (kind === 'glider') this.glider = id;
+    else if (kind === 'pickaxe') this.pickaxe = id;
+    else return false;
+    this.save();
+    return true;
+  },
+  buyItem(kind, id) {
+    const item = itemById(kind, id);
+    if (!item || !item.price) return { ok: false, reason: 'not-for-sale' };
+    if (this.ownItem(kind, id)) return { ok: false, reason: 'owned' };
+    if (this.coins < item.price) return { ok: false, reason: 'coins', missing: item.price - this.coins };
+    this.coins -= item.price;
+    if (kind === 'skin') this.ownedSkins.push(id);
+    else if (kind === 'glider') this.ownedGliders.push(id);
+    else if (kind === 'pickaxe') this.ownedPickaxes.push(id);
+    else return { ok: false, reason: 'kind' };
+    this.save();
+    return { ok: true, spent: item.price };
   },
   ownSkin(id) {
     return this.ownedSkins.includes(id);

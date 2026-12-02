@@ -318,26 +318,20 @@ export class Renderer {
         ctx.arc(0, 5, 3, 0, TAU);
         ctx.fill();
       } else if (it.kind === 'heal') {
-        if (it.heal === 'bandage') {
-          ctx.fillStyle = '#fdf6e3';
-          this.roundRect(ctx, -10, -8, 20, 16, 4);
+        ctx.fillStyle = '#f7f3e8';
+        this.roundRect(ctx, -12, -9, 24, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ff4d6d';
+        ctx.fillRect(-3, -6, 6, 12);
+        ctx.fillRect(-7, -2, 14, 5);
+        if ((it.amount || 1) > 1) {
+          ctx.fillStyle = 'rgba(20,14,34,0.7)';
+          this.roundRect(ctx, 6, 4, 14, 12, 4);
           ctx.fill();
-          ctx.fillStyle = '#ff7a3d';
-          ctx.fillRect(-2, -8, 4, 16);
-        } else if (it.heal === 'potion') {
-          ctx.fillStyle = '#4cc9f0';
-          this.roundRect(ctx, -8, -6, 16, 16, 5);
-          ctx.fill();
-          ctx.fillStyle = '#d9f6ff';
-          this.roundRect(ctx, -4, -12, 8, 7, 2);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = '#f7f3e8';
-          this.roundRect(ctx, -12, -9, 24, 18, 4);
-          ctx.fill();
-          ctx.fillStyle = '#ff4d6d';
-          ctx.fillRect(-3, -6, 6, 12);
-          ctx.fillRect(-7, -2, 14, 5);
+          ctx.fillStyle = '#fff8e8';
+          ctx.font = '800 9px "Nunito", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(it.amount), 13, 13);
         }
       }
       ctx.restore();
@@ -448,7 +442,7 @@ export class Renderer {
       if (b && (b._roofA ?? 1) > 0.55) continue;
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.fillRect(w.x + 3, w.y + 5, w.w, w.h);
-      ctx.fillStyle = w.b.wallColor;
+      ctx.fillStyle = w.b ? w.b.wallColor : (w.color || '#c89b62');
       ctx.fillRect(w.x, w.y, w.w, w.h);
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       if (w.w > w.h) ctx.fillRect(w.x, w.y, w.w, 3);
@@ -476,6 +470,7 @@ export class Renderer {
       list.push(a);
     }
     for (const t of game.world.trees) {
+      if (t.dead) continue;
       if (t.x < view.x - 90 || t.x > view.x + view.w + 90 || t.y < view.y - 90 || t.y > view.y + view.h + 90) continue;
       list.push(t);
     }
@@ -558,6 +553,45 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawPickaxe(ctx, tool) {
+    const head = tool.head || '#a7b0bf';
+    const handle = tool.handle || '#7a4a2b';
+    ctx.save();
+    ctx.strokeStyle = handle;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, 4);
+    ctx.lineTo(20, -10);
+    ctx.stroke();
+    ctx.fillStyle = head;
+    if (tool.shape === 'axe') {
+      ctx.beginPath();
+      ctx.moveTo(16, -14);
+      ctx.lineTo(28, -8);
+      ctx.lineTo(20, -2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (tool.shape === 'hammer') {
+      ctx.fillRect(15, -18, 12, 12);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(15, -18, 12, 4);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(12, -18);
+      ctx.quadraticCurveTo(28, -14, 24, -2);
+      ctx.quadraticCurveTo(20, -10, 10, -8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = tool.glow || '#ffffff';
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.arc(22, -10, 2.2, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
   drawActor(ctx, a, game) {
     if (a.downed) { this.drawDowned(ctx, a, game); return; }
     const falling = a.state === 'fall';
@@ -575,25 +609,62 @@ export class Renderer {
     ctx.fill();
 
     if (falling) {
-      // Parachute canopy.
+      // Glider canopy, coloured by the equipped glider.
+      const gl = a.glider || { primary: st.shirt, secondary: st.hatColor, accent: '#241b3a', pattern: 'stripes' };
       ctx.save();
       ctx.translate(0, -6);
       ctx.rotate(Math.sin(this.t * 2 + a.id) * 0.06);
       ctx.fillStyle = 'rgba(255,255,255,0.28)';
       ctx.beginPath();
-      ctx.ellipse(0, -26, 40, 21, 0, 0, TAU);
+      ctx.ellipse(0, -26, 42, 22, 0, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = st.shirt;
+      ctx.fillStyle = gl.primary;
       ctx.beginPath();
-      ctx.ellipse(0, -26, 36, 18, 0, Math.PI, TAU);
+      ctx.ellipse(0, -26, 37, 18, 0, Math.PI, TAU);
       ctx.fill();
-      ctx.fillStyle = st.hatColor;
-      ctx.beginPath();
-      ctx.ellipse(0, -26, 12, 18, 0, Math.PI, TAU);
-      ctx.fill();
+      if (gl.pattern === 'split') {
+        ctx.fillStyle = gl.secondary;
+        ctx.beginPath();
+        ctx.ellipse(0, -26, 37, 18, 0, Math.PI, Math.PI * 1.5);
+        ctx.fill();
+      } else if (gl.pattern === 'dots') {
+        ctx.fillStyle = gl.secondary;
+        for (const dx of [-20, 0, 20]) {
+          ctx.beginPath();
+          ctx.arc(dx, -32, 4.5, 0, TAU);
+          ctx.fill();
+        }
+        ctx.fillStyle = gl.accent;
+        ctx.beginPath();
+        ctx.arc(0, -28, 5, 0, TAU);
+        ctx.fill();
+      } else if (gl.pattern === 'star') {
+        ctx.fillStyle = gl.accent;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 ? 5 : 12;
+          const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+          const px = Math.cos(ang) * r;
+          const py = -30 + Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = gl.secondary;
+        for (const dx of [-24, -8, 8, 24]) {
+          ctx.beginPath();
+          ctx.ellipse(dx, -28, 4, 12, 0, 0, TAU);
+          ctx.fill();
+        }
+        ctx.fillStyle = gl.accent;
+        ctx.beginPath();
+        ctx.ellipse(0, -26, 8, 16, 0, Math.PI, TAU);
+        ctx.fill();
+      }
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 1.6;
-      for (const dx of [-28, -10, 10, 28]) {
+      for (const dx of [-30, -10, 10, 30]) {
         ctx.beginPath();
         ctx.moveTo(dx, -26);
         ctx.lineTo(0, -4);
@@ -655,7 +726,15 @@ export class Renderer {
     ctx.lineTo(16, 2);
     ctx.stroke();
 
-    if (w) {
+    if (a.toolActive && a.tool) {
+      ctx.save();
+      ctx.translate(13, 0);
+      const swing = a.swingT > 0 ? Math.sin((1 - a.swingT / 0.42) * Math.PI) * 0.9 - 0.4 : -0.35;
+      ctx.rotate(swing);
+      ctx.scale(0.9, 0.9);
+      this.drawPickaxe(ctx, a.tool);
+      ctx.restore();
+    } else if (w) {
       ctx.save();
       ctx.translate(13, 0);
       ctx.rotate(-0.06);

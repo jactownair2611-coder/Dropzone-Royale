@@ -15,6 +15,33 @@ const HAIRS = ['#2b1d16', '#4a2f1e', '#8b5a2b', '#e0c068', '#1c1c28', '#b33b3b']
 
 export const BOT_NAMES = NAMES;
 
+export const SKILLS = {
+  recruit: { id: 'recruit', name: 'Recruit', acc: 0.74, react: 1.4, dmg: 0.34, aggro: 0.8, sense: 0.9 },
+  regular: { id: 'regular', name: 'Regular', acc: 0.95, react: 1, dmg: 0.44, aggro: 1, sense: 1 },
+  veteran: { id: 'veteran', name: 'Veteran', acc: 1.12, react: 0.8, dmg: 0.5, aggro: 1.16, sense: 1.12 },
+  elite: { id: 'elite', name: 'Elite', acc: 1.3, react: 0.62, dmg: 0.56, aggro: 1.32, sense: 1.25 },
+};
+
+export const SKILL_TABLE = [
+  { skill: 'recruit', weight: 30 },
+  { skill: 'regular', weight: 40 },
+  { skill: 'veteran', weight: 22 },
+  { skill: 'elite', weight: 8 },
+];
+
+export function rollSkill(ally = false) {
+  const table = ally
+    ? [{ skill: 'regular', weight: 38 }, { skill: 'veteran', weight: 42 }, { skill: 'elite', weight: 20 }]
+    : SKILL_TABLE;
+  const total = table.reduce((n, r) => n + r.weight, 0);
+  let r = Math.random() * total;
+  for (const row of table) {
+    r -= row.weight;
+    if (r <= 0) return SKILLS[row.skill];
+  }
+  return SKILLS.regular;
+}
+
 export class Actor {
   constructor(opts) {
     this.id = opts.id;
@@ -42,10 +69,18 @@ export class Actor {
     this.alt = 0;
     this.landX = 0;
     this.landY = 0;
-    this.weapons = [null, null];
+    this.weapons = [null, null, null, null, null];
     this.slot = 0;
+    this.toolActive = false;
+    this.tool = opts.tool || null;
+    this.glider = opts.glider || null;
+    this.wood = 0;
+    this.swingT = 0;
+    this.switchCd = 0;
+    this.skill = opts.skill || SKILLS.regular;
+    this.dmgMult = opts.isBot ? this.skill.dmg : 1;
     this.ammo = { light: 0, heavy: 0, shells: 0, rockets: 0 };
-    this.heals = { bandage: 0, potion: 0, medkit: 0 };
+    this.heals = 0;
     this.fireCd = 0;
     this.reloadT = 0;
     this.reloadTotal = 0;
@@ -90,6 +125,7 @@ export class Actor {
   }
 
   pickWeapon(w, game) {
+    if (!w) return;
     const empty = this.weapons.indexOf(null);
     if (empty >= 0) {
       this.weapons[empty] = w;
@@ -97,17 +133,31 @@ export class Actor {
     } else {
       this.weapons[this.slot] = w;
     }
+    this.toolActive = false;
     this.giveAmmo(w.def.ammo, w.def.mag * 2);
     if (game && !this.isBot) game.toast(`${RARITIES[w.rarity].name} ${w.def.name}`);
   }
 
   switchTo(i) {
-    if (i === this.slot) return;
+    if (i === this.slot && !this.toolActive) return;
     if (!this.weapons[i]) return;
     this.slot = i;
+    this.toolActive = false;
     this.reloadT = 0;
     this.healT = 0;
   }
+
+  equipTool() {
+    if (!this.tool) return false;
+    this.toolActive = true;
+    this.reloadT = 0;
+    this.healT = 0;
+    return true;
+  }
+
+  weaponAt(i) { return this.weapons[i] || null; }
+
+  weaponCount() { return this.weapons.filter(Boolean).length; }
 
   startReload() {
     const w = this.weapon;
@@ -160,7 +210,7 @@ export class Actor {
         const a = aimAngle + burstJitter + rand(spread, -spread) * (p === 0 ? 1 : 1.4);
         game.spawnBullet({
           x: mx, y: my, angle: a, speed: d.speed * rand(1.04, 0.96),
-          damage: weaponDamage(w) * (this.isBot ? 0.45 : 1), owner: this, range: d.range, weapon: d,
+          damage: weaponDamage(w) * this.dmgMult, owner: this, range: d.range, weapon: d,
           explosive: !!d.explosive, blast: d.blast || 0,
         });
       }
@@ -201,24 +251,20 @@ export class Actor {
     return amount;
   }
 
-  startHeal(kind, game) {
+  startHeal() {
     if (this.downed) return false;
-    if (this.healT > 0 || this.heals[kind] <= 0) return false;
-    if (kind === 'bandage' && this.hp >= 75) return false;
-    if (kind === 'medkit' && this.hp >= 100) return false;
-    if (kind === 'potion' && this.shield >= 100) return false;
-    this.healKind = kind;
-    this.healT = kind === 'bandage' ? 2.4 : kind === 'medkit' ? 5.0 : 2.8;
+    if (this.healT > 0 || this.heals <= 0) return false;
+    if (this.hp >= 100 && this.shield >= 100) return false;
+    this.healKind = 'medkit';
+    this.healT = 2.8;
     this.reloadT = 0;
     return true;
   }
 
   applyHeal() {
-    const k = this.healKind;
-    this.heals[k]--;
-    if (k === 'bandage') this.hp = Math.min(75, this.hp + 15);
-    else if (k === 'medkit') this.hp = Math.min(100, this.hp + 60);
-    else this.shield = Math.min(100, this.shield + 50);
+    this.heals = Math.max(0, this.heals - 1);
+    this.hp = Math.min(100, this.hp + 45);
+    this.shield = Math.min(100, this.shield + 25);
     this.healT = 0;
     this.healKind = null;
   }
@@ -233,6 +279,8 @@ export class Actor {
       }
     }
     this.fireCd = Math.max(0, this.fireCd - dt);
+    this.swingT = Math.max(0, this.swingT - dt);
+    this.switchCd = Math.max(0, (this.switchCd || 0) - dt);
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     this.muzzle = Math.max(0, this.muzzle - dt);
     this.lastHitT += dt;

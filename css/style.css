@@ -484,3 +484,34 @@ button.ghost.small { padding: 8px 12px; font-size: 12px; border-radius: 9px; box
   .shop-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
   .tab { padding: 8px 12px; font-size: 12px; }
 }
+
+/* Five weapon slots, pickaxe and building */
+.weaponbar { gap: 6px; width: 236px; }
+.slot { padding: 6px 10px; font-size: 13px; }
+.slot.tool { border-style: dashed; }
+.slot.tool.active { border-style: solid; }
+.shop-swatch.glider i { border-radius: 999px 999px 4px 4px; }
+.shop-swatch.pick i { border-radius: 4px; }
+.shop-swatch.pick i:first-child { width: 9px; }
+.shop-swatch.pick i:nth-child(2) { width: 7px; height: 22px; }
+.cat-row { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.cat {
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: rgba(36, 27, 58, 0.55);
+  color: var(--cream, #fff8e8);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: 800 13px 'Nunito', system-ui, sans-serif;
+  cursor: pointer;
+}
+.cat.active { border-color: var(--sun); background: rgba(255, 210, 63, 0.18); }
+.mate-row b em { font-style: normal; font-size: 9px; opacity: 0.65; margin-left: 4px; }
+.heal.wood b { background: rgba(255, 210, 63, 0.25); }
+
+@media (max-width: 720px) {
+  .weaponbar { width: 168px; gap: 4px; }
+  .slot { padding: 4px 7px; font-size: 11px; }
+  .slot .key { width: 17px; height: 17px; font-size: 10px; }
+  .heals { bottom: 108px; }
+  .cat { padding: 5px 11px; font-size: 12px; }
+}
