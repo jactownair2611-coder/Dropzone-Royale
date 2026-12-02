@@ -705,7 +705,7 @@ ui.modeRow.addEventListener('click', (e) => {
   if (!card) return;
   selectedMode = card.dataset.mode;
   for (const c of ui.modeRow.querySelectorAll('.mode-card')) c.classList.toggle('active', c === card);
-  ui.menuBots.textContent = String(selectedMode === 'solo' ? 39 : selectedMode === 'duo' ? 38 : 36);
+  ui.menuBots.textContent = String(selectedMode === 'solo' ? 99 : selectedMode === 'duo' ? 98 : 96);
 });
 window.addEventListener('resize', () => renderer.resize());
 
