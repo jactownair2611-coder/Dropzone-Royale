@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Dropzone Royale</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23ffd23f'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23ff7a3d'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%233b2f57'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="topbar">
+    <div class="storm-pill" id="stormPill"><span class="dot"></span><span id="stormLabel">Storm in 0:30</span></div>
+  </div>
+
+  <div class="alive-pill" id="alivePill">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" fill="currentColor"/></svg>
+    <span id="aliveCount">40</span>
+    <span class="alive-label">alive</span>
+  </div>
+
+  <div class="kills-pill" id="killsPill">Kills <b id="killCount">0</b></div>
+
+  <div class="killfeed" id="killfeed"></div>
+
+  <div class="vitals">
+    <div class="bar shield"><i id="shieldFill"></i><span id="shieldText">50</span></div>
+    <div class="bar health"><i id="healthFill"></i><span id="healthText">100</span></div>
+  </div>
+
+  <div class="minimap-wrap">
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <div class="minimap-storm" id="stormTag">Safe</div>
+  </div>
+
+  <div class="weaponbar" id="weaponbar">
+    <div class="slot" data-slot="0"><span class="key">1</span><span class="gun">Empty</span><span class="ammo">-</span></div>
+    <div class="slot" data-slot="1"><span class="key">2</span><span class="gun">Empty</span><span class="ammo">-</span></div>
+  </div>
+
+  <div class="heals" id="healbar">
+    <div class="heal" data-heal="bandage"><b>H</b> Bandage <span id="bandageCount">0</span></div>
+    <div class="heal" data-heal="potion"><b>J</b> Shield <span id="potionCount">0</span></div>
+    <div class="heal" data-heal="medkit"><b>K</b> Medkit <span id="medkitCount">0</span></div>
+  </div>
+
+  <div class="drop-hint" id="dropHint">Press <b>SPACE</b> to jump</div>
+  <div class="prompt hidden" id="prompt"><b>E</b> <span id="promptText">Open chest</span></div>
+  <div class="toast" id="toast"></div>
+  <div class="crosshair" id="crosshair"></div>
+
+  <div class="hintbar" id="hintbar">
+    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E loot</span><span>1/2 swap</span><span>Esc pause</span>
+  </div>
+
+  <div class="debug" id="debug">FPS:60</div>
+</div>
+
+<div id="menu" class="screen">
+  <div class="menu-card">
+    <div class="logo-mark" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="72" height="72"><circle cx="32" cy="32" r="30" fill="#ffd23f"/><circle cx="32" cy="32" r="24" fill="#ff7a3d"/><circle cx="32" cy="32" r="17" fill="#fff3d2"/><circle cx="32" cy="32" r="9" fill="#3b2f57"/></svg>
+    </div>
+    <h1>Dropzone<span>Royale</span></h1>
+    <p class="tagline">40 drop. One leaves. Loot fast, fight smart.</p>
+    <div class="menu-actions">
+      <button id="playBtn" class="primary">Play</button>
+      <button id="howBtn" class="ghost">How to play</button>
+    </div>
+    <div class="menu-stats">
+      <div><b id="menuBots">39</b><span>bots</span></div>
+      <div><b>4</b><span>rarity tiers</span></div>
+      <div><b>6</b><span>gun types</span></div>
+    </div>
+    <div class="menu-foot">Original browser battle royale, not affiliated with any other game.</div>
+  </div>
+  <div class="how-card hidden" id="howCard">
+    <h2>How to play</h2>
+    <ul>
+      <li><b>Drop</b> — the battle bus crosses the island. Press <b>Space</b> to jump, steer your parachute with <b>WASD</b>.</li>
+      <li><b>Loot</b> — walk over weapons and ammo, press <b>E</b> on chests. Rarer colors hit harder.</li>
+      <li><b>Fight</b> — mouse aim, click to shoot, <b>R</b> reload, <b>1</b>/<b>2</b> swap guns.</li>
+      <li><b>Survive</b> — heal with <b>H</b> bandage, <b>J</b> shield potion, <b>K</b> medkit. Stay inside the storm circle.</li>
+    </ul>
+    <button id="howClose" class="primary">Got it</button>
+  </div>
+</div>
+
+<div id="endScreen" class="screen hidden">
+  <div class="end-card" id="endCard">
+    <div class="end-art" aria-hidden="true">
+      <svg viewBox="0 0 120 120" width="110" height="110">
+        <circle cx="60" cy="60" r="54" fill="#ffd23f"/>
+        <path d="M60 22l10 22 24 3-17 17 4 24-21-11-21 11 4-24-17-17 24-3z" fill="#fff8e0"/>
+      </svg>
+    </div>
+    <h2 id="endTitle">Victory Royale</h2>
+    <p id="endSub">You outlasted 39 players</p>
+    <div class="end-stats">
+      <div><b id="endKills">0</b><span>eliminations</span></div>
+      <div><b id="endPlace">#1</b><span>placement</span></div>
+      <div><b id="endDamage">0</b><span>damage</span></div>
+    </div>
+    <button id="againBtn" class="primary">Play again</button>
+  </div>
+</div>
+
+<div id="pauseScreen" class="screen hidden">
+  <div class="pause-card">
+    <h2>Paused</h2>
+    <p>Storm, bots and bullets are frozen.</p>
+    <div class="menu-actions">
+      <button id="resumeBtn" class="primary">Resume</button>
+      <button id="quitBtn" class="ghost">Quit to menu</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
