@@ -108,12 +108,26 @@ export class Renderer {
       x.arc(l.x * k, l.y * k, l.r * k, 0, TAU);
       x.fill();
     }
+    for (const l of world.lavaPools || []) {
+      x.fillStyle = '#ff6a1a';
+      x.beginPath();
+      x.arc(l.x * k, l.y * k, Math.max(2, l.r * k), 0, TAU);
+      x.fill();
+    }
     for (const r of world.roads) {
       x.fillStyle = '#cbb289';
       x.fillRect(r.x * k, r.y * k, Math.max(2, r.w * k), Math.max(2, r.h * k));
     }
+    if (world.fortress) {
+      const f = world.fortress;
+      x.fillStyle = 'rgba(42,34,51,0.55)';
+      x.fillRect((f.x - f.half) * k, (f.y - f.half) * k, f.half * 2 * k, f.half * 2 * k);
+      x.strokeStyle = '#2a2233';
+      x.lineWidth = 2;
+      x.strokeRect((f.x - f.half) * k, (f.y - f.half) * k, f.half * 2 * k, f.half * 2 * k);
+    }
     for (const t of world.trees) {
-      x.fillStyle = t.kind === 'snowpine' ? 'rgba(60,96,80,0.45)' : t.kind === 'autumn' ? 'rgba(170,70,30,0.55)' : t.kind === 'cactus' ? 'rgba(70,120,60,0.55)' : 'rgba(38,96,42,0.5)';
+      x.fillStyle = t.kind === 'charred' ? 'rgba(30,22,22,0.55)' : t.kind === 'snowpine' ? 'rgba(60,96,80,0.45)' : t.kind === 'autumn' ? 'rgba(170,70,30,0.55)' : t.kind === 'cactus' ? 'rgba(70,120,60,0.55)' : 'rgba(38,96,42,0.5)';
       x.fillRect(t.x * k - 1, t.y * k - 1, 2, 2);
     }
     for (const b of world.buildings) {
@@ -166,6 +180,33 @@ export class Renderer {
 
   // Small ground details that sell each biome.
   paintDecal(ctx, biome, tx, ty, n, m) {
+    if (biome === 'volcano') {
+      if (n > 0.9) {
+        // Glowing lava cracks.
+        ctx.strokeStyle = 'rgba(255,106,26,0.75)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tx + 6, ty + 20 + m * 20);
+        ctx.lineTo(tx + 24, ty + 30);
+        ctx.lineTo(tx + 36, ty + 18 + m * 10);
+        ctx.lineTo(tx + 58, ty + 34);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,210,63,0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else if (n < 0.07) {
+        ctx.fillStyle = 'rgba(30,22,22,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 32, ty + 32, 22, 12, m * 6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(140,130,125,0.35)';
+        ctx.beginPath();
+        ctx.arc(tx + 26, ty + 28, 4, 0, TAU);
+        ctx.arc(tx + 40, ty + 34, 3, 0, TAU);
+        ctx.fill();
+      }
+      return;
+    }
     if (biome === 'meadow') {
       if (n > 0.94) {
         ctx.fillStyle = 'rgba(46,140,60,0.28)';
@@ -389,6 +430,50 @@ export class Renderer {
       }
     }
 
+    if (world.fortress) {
+      const f = world.fortress;
+      if (f.x + f.half > view.x && f.x - f.half < x1 && f.y + f.half > view.y && f.y - f.half < y1) {
+        ctx.fillStyle = '#5a4a44';
+        ctx.fillRect(f.x - f.half, f.y - f.half, f.half * 2, f.half * 2);
+        ctx.strokeStyle = 'rgba(30,22,22,0.35)';
+        ctx.lineWidth = 2;
+        for (let gx = f.x - f.half; gx < f.x + f.half; gx += 80) {
+          if (gx < view.x - 80 || gx > x1 + 80) continue;
+          ctx.beginPath(); ctx.moveTo(gx, f.y - f.half); ctx.lineTo(gx, f.y + f.half); ctx.stroke();
+        }
+        for (let gy = f.y - f.half; gy < f.y + f.half; gy += 80) {
+          if (gy < view.y - 80 || gy > y1 + 80) continue;
+          ctx.beginPath(); ctx.moveTo(f.x - f.half, gy); ctx.lineTo(f.x + f.half, gy); ctx.stroke();
+        }
+        // A molten channel runs around the keep.
+        ctx.strokeStyle = 'rgba(255,106,26,0.85)';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(f.x - 330, f.y - 300, 660, 520);
+      }
+    }
+    for (const l of world.lavaPools || []) {
+      if (l.x + l.r + 30 < view.x || l.x - l.r - 30 > x1 || l.y + l.r + 30 < view.y || l.y - l.r - 30 > y1) continue;
+      ctx.fillStyle = '#2a2020';
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r + 24, 0, TAU);
+      ctx.fill();
+      const lg = ctx.createRadialGradient(l.x, l.y, l.r * 0.1, l.x, l.y, l.r);
+      lg.addColorStop(0, '#ffd23f');
+      lg.addColorStop(0.45, '#ff8a1a');
+      lg.addColorStop(1, '#d9361a');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(60,30,20,0.45)';
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.39996, rr = l.r * Math.sqrt((i + 0.5) / 9) * 0.8;
+        ctx.beginPath();
+        ctx.ellipse(l.x + Math.cos(a) * rr, l.y + Math.sin(a) * rr, 16 + (i % 3) * 6, 9, a, 0, TAU);
+        ctx.fill();
+      }
+    }
+
     for (const r of world.roads) {
       if (r.x + r.w < view.x || r.x > x1 || r.y + r.h < view.y || r.y > y1) continue;
       ctx.fillStyle = '#b99b6d';
@@ -591,7 +676,17 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Lava pools shimmer on top of the cached ground.
+    for (const l of game.world.lavaPools || []) {
+      if (l.x + l.r < view.x || l.x - l.r > view.x + view.w || l.y + l.r < view.y || l.y - l.r > view.y + view.h) continue;
+      ctx.fillStyle = `rgba(255,210,63,${0.12 + Math.sin(this.t * 2.2 + l.x) * 0.08})`;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r * 0.75, 0, TAU);
+      ctx.fill();
+    }
+
     for (const c of game.chests) {
+      if (c.supply) { this.drawSupply(ctx, c, view); continue; }
       if (c.x < view.x - 60 || c.x > view.x + view.w + 60 || c.y < view.y - 60 || c.y > view.y + view.h + 60) continue;
       ctx.save();
       ctx.translate(c.x, c.y);
@@ -631,6 +726,70 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  // Supply drop: a crate under a parachute, with a beacon once it lands.
+  drawSupply(ctx, c, view) {
+    const alt = c.alt || 0;
+    const lift = alt * 0.55;
+    if (c.x < view.x - 120 || c.x > view.x + view.w + 120 || c.y - lift < view.y - 200 || c.y > view.y + view.h + 120) return;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    if (!c.opened) {
+      // Beacon column.
+      const g = ctx.createLinearGradient(0, -360, 0, 0);
+      g.addColorStop(0, 'rgba(255,184,48,0)');
+      g.addColorStop(1, `rgba(255,184,48,${0.35 + Math.sin(this.t * 4) * 0.12})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(-9, -360, 18, 360);
+    }
+    const sh = clamp(1 - alt / 700, 0.3, 1);
+    ctx.fillStyle = `rgba(0,0,0,${0.25 * sh})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 26 * sh + 6, 9 * sh + 3, 0, 0, TAU);
+    ctx.fill();
+    if (alt > 0) {
+      ctx.strokeStyle = 'rgba(255,184,48,0.8)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 46, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.translate(0, -lift);
+    if (alt > 0) {
+      ctx.rotate(Math.sin(this.t * 1.6 + c.x) * 0.08);
+      ctx.strokeStyle = 'rgba(60,40,30,0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-18, -10); ctx.lineTo(-40, -62);
+      ctx.moveTo(18, -10); ctx.lineTo(40, -62);
+      ctx.moveTo(0, -12); ctx.lineTo(0, -70);
+      ctx.stroke();
+      ctx.fillStyle = '#ff6a2a';
+      ctx.beginPath();
+      ctx.ellipse(0, -66, 50, 24, 0, Math.PI, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.ellipse(0, -66, 50, 24, 0, Math.PI * 1.33, Math.PI * 1.66);
+      ctx.lineTo(0, -66);
+      ctx.fill();
+    }
+    ctx.globalAlpha = c.opened ? 0.5 : 1;
+    ctx.fillStyle = '#3a6ea8';
+    this.roundRect(ctx, -22, -16, 44, 32, 5);
+    ctx.fill();
+    ctx.fillStyle = '#ffb830';
+    ctx.fillRect(-22, -4, 44, 8);
+    ctx.fillRect(-4, -16, 8, 32);
+    ctx.strokeStyle = 'rgba(20,14,34,0.5)';
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, -22, -16, 44, 32, 5);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   drawSolids(ctx, game, view) {
@@ -705,6 +864,11 @@ export class Renderer {
       ctx.fillRect(w.x + 3, w.y + 5, w.w, w.h);
       ctx.fillStyle = w.b ? w.b.wallColor : (w.color || '#c89b62');
       ctx.fillRect(w.x, w.y, w.w, w.h);
+      if (w.stone) {
+        ctx.fillStyle = 'rgba(255,106,26,0.35)';
+        if (w.w > w.h) { for (let i = 8; i < w.w - 8; i += 46) ctx.fillRect(w.x + i, w.y + w.h / 2 - 2, 20, 4); }
+        else { for (let i = 8; i < w.h - 8; i += 46) ctx.fillRect(w.x + w.w / 2 - 2, w.y + i, 4, 20); }
+      }
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       if (w.w > w.h) ctx.fillRect(w.x, w.y, w.w, 3);
       else ctx.fillRect(w.x, w.y, 3, w.h);
@@ -967,6 +1131,24 @@ export class Renderer {
         ctx.arc(0, -R * 1.65, R * 0.22, 0, TAU);
         ctx.fill();
       }
+    } else if (kind === 'charred') {
+      ctx.strokeStyle = '#1e1818';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(0, 6); ctx.lineTo(0, -t.r * 0.9);
+      ctx.moveTo(0, -t.r * 0.3); ctx.lineTo(t.r * 0.55, -t.r * 0.8);
+      ctx.moveTo(0, -t.r * 0.5); ctx.lineTo(-t.r * 0.5, -t.r * 1.0);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,106,26,0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 2); ctx.lineTo(0, -t.r * 0.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(60,50,48,0.5)';
+      ctx.beginPath();
+      ctx.arc(t.r * 0.2, -t.r * 1.05, t.r * 0.32, 0, TAU);
+      ctx.fill();
     } else if (kind === 'deadtree') {
       ctx.strokeStyle = '#6d5440';
       ctx.lineCap = 'round';
@@ -1097,6 +1279,17 @@ export class Renderer {
 
     ctx.save();
     ctx.translate(a.x, a.y);
+    if (a.boss) {
+      const pulse = 0.28 + Math.sin(this.t * 3) * 0.08;
+      const ag = ctx.createRadialGradient(0, 0, 8, 0, 0, 52);
+      ag.addColorStop(0, `rgba(255,106,26,${pulse})`);
+      ag.addColorStop(1, 'rgba(255,106,26,0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(0, 0, 52, 0, TAU);
+      ctx.fill();
+      ctx.scale(1.4, 1.4);
+    }
 
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.beginPath();
@@ -1270,8 +1463,25 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(hx, hy - 12, 4, 0, TAU);
       ctx.fill();
+    } else if (st.hat === 'horns') {
+      // Lava: molten hair with two obsidian horns.
+      ctx.fillStyle = st.hair;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 13.2, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.fill();
+      ctx.fillStyle = st.hatColor;
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(hx + sx * 6, hy - 9);
+        ctx.quadraticCurveTo(hx + sx * 16, hy - 16, hx + sx * 15, hy - 26);
+        ctx.lineTo(hx + sx * 10, hy - 11);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,210,63,0.75)';
+      ctx.fillRect(hx - 9, hy - 2, 18, 2);
     } else if (st.hat === 'helmet') {
-      ctx.fillStyle = '#5d6b4a';
+      ctx.fillStyle = st.hatColor || '#5d6b4a';
       ctx.beginPath();
       ctx.arc(hx, hy, 14, 0, TAU);
       ctx.fill();
@@ -1326,28 +1536,29 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     if (a !== game.player) {
-      const label = a.name;
-      ctx.font = '600 11px "Nunito", system-ui, sans-serif';
+      const label = a.boss ? 'LAVA' : a.name;
+      ctx.font = a.boss ? '900 12px "Nunito", system-ui, sans-serif' : '600 11px "Nunito", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(20,14,34,0.55)';
       const tw = ctx.measureText(label).width;
       this.roundRect(ctx, -tw / 2 - 5, -56, tw + 10, 15, 7);
       ctx.fill();
-      ctx.fillStyle = a.team === game.player.team ? TEAM_COLORS[a.team % TEAM_COLORS.length] : '#fff6df';
+      ctx.fillStyle = a.boss ? '#ff8a3d' : a.npc ? '#ffb4a0' : a.team === game.player.team ? TEAM_COLORS[a.team % TEAM_COLORS.length] : '#fff6df';
       ctx.fillText(label, 0, -45);
     }
-    if (a.hp < 100 || a.shield > 0 || a === game.player) {
+    const maxHp = a.maxHp || 100, maxSh = a.maxShield || 100;
+    if (a.hp < maxHp || a.shield > 0 || a === game.player) {
       const bw = 36;
       const y = -38;
       ctx.fillStyle = 'rgba(20,14,34,0.55)';
       this.roundRect(ctx, -bw / 2 - 1, y - 1, bw + 2, 6, 3);
       ctx.fill();
       ctx.fillStyle = '#3ddc84';
-      this.roundRect(ctx, -bw / 2, y, bw * clamp(a.hp / 100, 0, 1), 4, 2);
+      this.roundRect(ctx, -bw / 2, y, bw * clamp(a.hp / maxHp, 0, 1), 4, 2);
       ctx.fill();
       if (a.shield > 0) {
         ctx.fillStyle = '#4cc9f0';
-        this.roundRect(ctx, -bw / 2, y - 5, bw * clamp(a.shield / 100, 0, 1), 3, 1.5);
+        this.roundRect(ctx, -bw / 2, y - 5, bw * clamp(a.shield / maxSh, 0, 1), 3, 1.5);
         ctx.fill();
       }
     }
@@ -1429,6 +1640,19 @@ export class Renderer {
 
   drawBullets(ctx, game) {
     for (const b of game.bullets) {
+      if (b.trail === 'flame') {
+        const life = clamp(b.life * 2.2, 0, 1);
+        const r = 6 + (1 - life) * 10;
+        ctx.fillStyle = `rgba(255,${120 + life * 90 | 0},40,${0.35 + life * 0.45})`;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,230,120,${life * 0.7})`;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r * 0.45, 0, TAU);
+        ctx.fill();
+        continue;
+      }
       const len = b.trail === 'sniper' ? 46 : b.trail === 'rocket' ? 20 : 26;
       const tx = b.x - Math.cos(b.angle) * len;
       const ty = b.y - Math.sin(b.angle) * len;
@@ -1607,6 +1831,10 @@ export class Renderer {
       ctx.stroke();
     }
 
+    this.drawSeasonMarkers(ctx, game, scale, true);
+
+    this.drawSeasonMarkers(ctx, game, scale, false);
+
     const p = game.player;
     if (p.alive && p.state !== 'bus') {
       ctx.save();
@@ -1621,6 +1849,42 @@ export class Renderer {
       ctx.fill();
       ctx.strokeStyle = '#241b3a';
       ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Supply drops and the boss on both maps.
+  drawSeasonMarkers(ctx, game, scale, big) {
+    const k = big ? 1 : 0.55;
+    for (const c of game.chests) {
+      if (!c.supply || c.opened) continue;
+      ctx.save();
+      ctx.translate(c.x * scale, c.y * scale);
+      ctx.fillStyle = c.alt > 0 ? '#ffd23f' : '#ffb830';
+      ctx.strokeStyle = '#241b3a';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-6 * k, -5 * k, 12 * k, 10 * k);
+      ctx.strokeRect(-6 * k, -5 * k, 12 * k, 10 * k);
+      if (c.alt > 0) {
+        ctx.strokeStyle = '#ffd23f';
+        ctx.beginPath();
+        ctx.arc(0, 0, (9 + Math.sin(this.t * 5) * 2) * k, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const boss = game.boss;
+    if (boss && boss.alive) {
+      ctx.save();
+      ctx.translate(boss.x * scale, boss.y * scale);
+      ctx.fillStyle = '#ff4d2e';
+      ctx.strokeStyle = '#241b3a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -8 * k); ctx.lineTo(7 * k, 6 * k); ctx.lineTo(-7 * k, 6 * k);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
       ctx.restore();
     }

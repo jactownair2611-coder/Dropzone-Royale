@@ -1,5 +1,5 @@
 import { clamp, dist, angleTo, rand, formatTime, TAU } from './util.js';
-import { Game, MODES, REVIVE_TIME } from './game.js';
+import { Game, MODES, REVIVE_TIME, HENCHMEN } from './game.js';
 import { Renderer } from './render.js';
 import { Sfx } from './audio.js';
 import { RARITIES, weaponLabel, AMMO } from './weapons.js';
@@ -29,7 +29,9 @@ const ui = {
   toast: el('toast'), crosshair: el('crosshair'), debug: el('debug'),
   endTitle: el('endTitle'), endSub: el('endSub'), endKills: el('endKills'),
   endPlace: el('endPlace'), endDamage: el('endDamage'), endCard: el('endCard'),
-  endCoins: el('endCoins'), endXp: el('endXp'), tierUp: el('tierUp'),
+  endCoins: el('endCoins'), endXp: el('endXp'), tierUp: el('tierUp'), bossBonus: el('bossBonus'),
+  bossBar: el('bossBar'), bossHpFill: el('bossHpFill'), bossShieldFill: el('bossShieldFill'), bossGuards: el('bossGuards'),
+  supplyPill: el('supplyPill'), supplyDist: el('supplyDist'), seasonReset: el('seasonReset'),
   menuBots: el('menuBots'), hintbar: el('hintbar'), killCount: el('killCount'),
   mates: el('matesPanel'), downBanner: el('downBanner'), downFill: el('downFill'),
   downSub: el('downSub'),
@@ -71,10 +73,11 @@ function refreshMeta() {
   const prog = profile.tierProgress();
   ui.coinCount.textContent = String(profile.coins);
   ui.passCoins.textContent = String(profile.coins);
-  ui.tierNum.textContent = String(t + 1);
+  ui.tierNum.textContent = String(Math.min(MAX_TIER, t + 1));
   ui.passPct.textContent = `${Math.round(prog.pct * 100)}%`;
   ui.menuPassFill.style.width = `${Math.round(((t + prog.pct) / MAX_TIER) * 100)}%`;
-  ui.passXp.textContent = t >= MAX_TIER ? 'Tier 30 reached' : `${prog.into} / ${prog.need} xp`;
+  ui.passXp.textContent = t >= MAX_TIER ? 'Season pass complete' : `${prog.into} / ${prog.need} xp`;
+  if (ui.seasonReset) ui.seasonReset.classList.toggle('hidden', !profile.seasonReset);
   ui.careerMatches.textContent = String(profile.matches);
   ui.careerWins.textContent = String(profile.wins);
   ui.careerKills.textContent = String(profile.kills);
@@ -114,14 +117,14 @@ function itemCard(kind, item, mode) {
 function renderPass() {
   const t = profile.tier();
   const prog = profile.tierProgress();
-  ui.passTier.textContent = String(t + 1);
+  ui.passTier.textContent = String(Math.min(MAX_TIER, t + 1));
   ui.passXpBig.textContent = t >= MAX_TIER ? 'max tier' : `${prog.into} / ${prog.need} xp to tier ${t + 2}`;
   ui.passCoins.textContent = String(profile.coins);
   ui.passFill.style.width = `${((t + prog.pct) / MAX_TIER) * 100}%`;
   ui.passTrack.innerHTML = PASS.map((r) => {
     const done = t >= r.tier;
     const next = !done && t + 1 === r.tier;
-    return `<div class="tier-card ${done ? 'done' : ''} ${next ? 'next' : ''}">
+    return `<div class="tier-card ${done ? 'done' : ''} ${next ? 'next' : ''} ${r.tier === MAX_TIER ? 'lava' : ''}">
       <b>Tier ${r.tier}</b><span>${r.label}</span><em>${done ? 'claimed' : 'locked'}</em>
     </div>`;
   }).join('');
@@ -154,7 +157,7 @@ function setTab(tab) {
   ui.shopTitle.textContent = tab === 'shop' ? 'Shop' : tab === 'locker' ? 'Locker' : 'Battle Pass';
   ui.shopSub.textContent = tab === 'shop' ? 'Spend coins on outfits, gliders and pickaxes'
     : tab === 'locker' ? 'Equip anything you own from the shop or the pass'
-      : 'Earn xp in matches to climb 30 tiers';
+      : `Season 1: Lava Flows. Earn xp in matches to climb ${MAX_TIER} tiers`;
   if (tab === 'shop') renderShop();
   if (tab === 'locker') renderLocker();
   if (tab === 'pass') renderPass();
@@ -272,6 +275,11 @@ function endMatch() {
   ui.endCoins.textContent = `+${earned.coins}`;
   ui.endXp.textContent = `+${earned.xp}`;
   ui.tierUp.classList.toggle('hidden', earned.tierAfter === earned.tierBefore);
+  if (ui.bossBonus) {
+    ui.bossBonus.classList.toggle('hidden', !res.bossKill && !res.guards);
+    ui.bossBonus.textContent = res.bossKill ? 'Lava defeated' : `${res.guards} guards down`;
+  }
+  if (profile.seasonReset) { profile.seasonReset = false; }
   if (earned.tierAfter > earned.tierBefore) ui.tierUp.textContent = `Tier ${earned.tierAfter} unlocked`;
   ui.endCard.classList.toggle('lose', !res.won);
   ui.endCard.classList.toggle('win', res.won);
@@ -534,6 +542,26 @@ function stepPlayer(dt) {
 
 // ---------------------------------------------------------------- HUD
 let lastFeedKey = '';
+function updateSeasonHud(p) {
+  const boss = game.boss;
+  const near = boss && boss.alive && p && dist(p.x, p.y, boss.x, boss.y) < 1300;
+  ui.bossBar.classList.toggle('hidden', !near);
+  if (near) {
+    ui.bossHpFill.style.width = `${clamp(boss.hp / boss.maxHp, 0, 1) * 100}%`;
+    ui.bossShieldFill.style.width = `${clamp(boss.shield / boss.maxShield, 0, 1) * 100}%`;
+    const guards = (game.npcs || []).filter((n) => n.alive && n !== boss).length;
+    ui.bossGuards.textContent = guards ? `${guards} of ${HENCHMEN} guards left` : 'All guards down';
+  }
+  let best = null, bd = Infinity;
+  for (const c of game.chests || []) {
+    if (!c.supply || c.opened) continue;
+    const d = dist(p.x, p.y, c.x, c.y);
+    if (d < bd) { bd = d; best = c; }
+  }
+  ui.supplyPill.classList.toggle('hidden', !best);
+  if (best) ui.supplyDist.textContent = `${Math.round(bd / 10)} m${best.alt > 0 ? ' · falling' : ''}`;
+}
+
 function updateHud() {
   const p = game.player;
   const s = game.storm;
@@ -542,6 +570,7 @@ function updateHud() {
   ui.shieldFill.style.width = `${clamp(p.shield, 0, 100)}%`;
   ui.shieldText.textContent = String(Math.ceil(p.shield));
   ui.aliveCount.textContent = String(game.aliveCount());
+  updateSeasonHud(p);
   ui.killCount.textContent = String(p.kills);
   ui.medkit.textContent = String(p.heals);
   ui.wood.textContent = String(p.wood);

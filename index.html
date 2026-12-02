@@ -73,6 +73,13 @@
   <div class="drop-hint" id="dropHint">Press <b>SPACE</b> to jump</div>
   <div class="prompt hidden" id="prompt"><b>E</b> <span id="promptText">Open chest</span><i class="prompt-bar"><span id="promptFill"></span></i></div>
   <div class="toast" id="toast"></div>
+  <div class="boss-bar hidden" id="bossBar">
+    <b>LAVA</b>
+    <i class="boss-shield"><span id="bossShieldFill"></span></i>
+    <i class="boss-hp"><span id="bossHpFill"></span></i>
+    <small id="bossGuards">15 guards</small>
+  </div>
+  <div class="supply-pill hidden" id="supplyPill">Supply drop <b id="supplyDist">0 m</b></div>
   <div class="crosshair" id="crosshair"></div>
 
   <div class="hintbar" id="hintbar">
@@ -82,12 +89,31 @@
   <div class="debug" id="debug">FPS:60</div>
 </div>
 
-<div id="menu" class="screen">
-  <div class="menu-shell">
+<div id="menu" class="screen s1-screen">
+  <div class="menu-shell s1">
+    <section class="season-hero" aria-label="Season 1">
+      <div class="hero-copy">
+        <span class="season-chip">Season 1 · New</span>
+        <h2 class="season-title">Lava Flows</h2>
+        <p class="season-sub">The Volcano has erupted. Storm Magma Keep, take down <b>Lava</b> and his guards, and grab gold weapons from falling supply drops.</p>
+      </div>
+      <svg class="hero-art" viewBox="0 0 220 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="lavaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd23f"/><stop offset="1" stop-color="#ff4d1a"/></linearGradient>
+        </defs>
+        <path d="M0 120 L70 46 L92 54 L110 34 L128 54 L150 46 L220 120 Z" fill="#2a1e22"/>
+        <path d="M92 54 L110 34 L128 54 L118 60 L110 52 L102 60 Z" fill="url(#lavaG)"/>
+        <path d="M104 58 C100 78 112 86 96 120 L112 120 C122 92 110 80 116 58 Z" fill="url(#lavaG)"/>
+        <circle cx="110" cy="22" r="7" fill="#5a4a44" opacity="0.8"/>
+        <circle cx="120" cy="10" r="9" fill="#5a4a44" opacity="0.6"/>
+        <circle cx="100" cy="8" r="5" fill="#5a4a44" opacity="0.5"/>
+      </svg>
+    </section>
+
     <div class="menu-main">
       <div class="brand">
         <div class="logo-mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="62" height="62"><circle cx="32" cy="32" r="30" fill="#ffd23f"/><circle cx="32" cy="32" r="24" fill="#ff7a3d"/><circle cx="32" cy="32" r="17" fill="#fff3d2"/><circle cx="32" cy="32" r="9" fill="#3b2f57"/></svg>
+          <svg viewBox="0 0 64 64" width="54" height="54"><circle cx="32" cy="32" r="30" fill="#ffd23f"/><circle cx="32" cy="32" r="24" fill="#ff5a1f"/><circle cx="32" cy="32" r="17" fill="#fff3d2"/><circle cx="32" cy="32" r="9" fill="#2a1e22"/></svg>
         </div>
         <div>
           <h1>Dropzone<span>Royale</span></h1>
@@ -121,9 +147,9 @@
 
       <div class="menu-stats">
         <div><b id="menuBots">99</b><span>rivals</span></div>
-        <div><b>14</b><span>weapons</span></div>
-        <div><b>11</b><span>landmarks</span></div>
-        <div><b>30</b><span>pass tiers</span></div>
+        <div><b>18</b><span>weapons</span></div>
+        <div><b>43</b><span>landmarks</span></div>
+        <div><b>7</b><span>biomes</span></div>
       </div>
     </div>
 
@@ -134,9 +160,11 @@
         <span class="wallet-label">coins</span>
       </div>
       <div class="pass-mini">
+        <div class="pass-mini-head">Season 1 pass</div>
         <div class="pass-mini-top"><span>Tier <b id="tierNum">1</b></span><span id="passPct">0%</span></div>
         <i class="track"><span id="menuPassFill"></span></i>
-        <div class="pass-mini-xp"><span id="passXp">0 / 900 xp</span></div>
+        <div class="pass-mini-xp"><span id="passXp">0 / 1240 xp</span></div>
+        <div class="pass-mini-goal">Tier 30 unlocks the <b>Lava</b> outfit</div>
         <button id="passBtn" class="ghost small">Battle pass</button>
         <div class="side-btns">
           <button id="shopBtn" class="ghost small">Shop</button>
@@ -150,6 +178,14 @@
         <div><b id="careerBest">-</b><span>best place</span></div>
       </div>
     </aside>
+
+    <section class="news-row" aria-label="What is new">
+      <article class="news-card"><b>The Volcano</b><span>A new biome in the east, with lava pools that burn and the huge town of Magma Keep.</span></article>
+      <article class="news-card boss"><b>Boss: Lava</b><span>200 health, 100 shield, 15 guards. Drops a mythic sniper, a mythic pistol and a med kit.</span></article>
+      <article class="news-card"><b>Supply drops</b><span>Five crates parachute in each match. Every one holds only gold weapons.</span></article>
+      <article class="news-card"><b>4 new weapons</b><span>Flamethrower, Heavy Sniper, Drum Shotgun and Cinder SMG.</span></article>
+    </section>
+    <p class="season-reset hidden" id="seasonReset">A new season has started. Your battle pass was reset. Coins and items you own are kept.</p>
   </div>
 
   <div class="how-card hidden" id="howCard">
@@ -163,6 +199,7 @@
       <li><b>Gather</b> — press <b>6</b> for your pickaxe, swing at a tree for wood, then <b>F</b> builds a plank wall in front of you. Bot teammates do the same.</li>
       <li><b>Revive</b> — in Duo and Squad, going down leaves you crawling. Hold <b>E</b> near a downed ally for 3.6 s.</li>
       <li><b>Survive</b> — press <b>H</b> to use a med kit, which restores health and shield and stacks up to 8. Stay inside the storm circle.</li>
+      <li><b>Season 1</b> — Lava and his 15 guards hold the fortress in Magma Keep, in the Volcano. Beat him for mythic loot. Watch the map for supply drops full of gold weapons, and stay out of the lava.</li>
     </ul>
     <button id="howClose" class="primary">Got it</button>
   </div>
@@ -205,7 +242,7 @@
       <div class="locker" id="locker"></div>
     </div>
     <div id="panelPass" class="hidden">
-      <p class="pass-line">Tier <b id="passTier">1</b> · <span id="passXpBig">0 / 900 xp</span></p>
+      <p class="pass-line">Tier <b id="passTier">1</b> · <span id="passXpBig">0 / 1240 xp</span></p>
       <div class="pass-bar"><span id="passFill"></span></div>
       <div class="pass-track" id="passTrack"></div>
     </div>
@@ -230,6 +267,7 @@
     <div class="end-rewards">
       <div><span class="coin" aria-hidden="true"></span><b id="endCoins">0</b><span>coins</span></div>
       <div><b id="endXp">0</b><span>xp</span></div>
+      <div class="hidden" id="bossBonus">Lava defeated</div>
       <div class="hidden" id="tierUp">Tier up</div>
     </div>
     <div class="menu-actions">

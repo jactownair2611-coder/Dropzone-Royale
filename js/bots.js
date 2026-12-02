@@ -1,15 +1,23 @@
-import { clamp, dist, angleTo, rand, pick, TAU, approachAngle } from './util.js';
+import { clamp, dist, angleTo, rand, randInt, pick, TAU, approachAngle } from './util.js';
 import { RARITIES } from './weapons.js';
 import { WALL_COST } from './game.js';
 
 const PREF_RANGE = {
   pistol: 260, smg: 230, uzi: 210, ar: 380, burst: 340, dmr: 520, lmg: 420,
   shotgun: 130, tactical: 165, sniper: 660, deagle: 300, minigun: 300, rpg: 460, launcher: 420,
+  flamer: 150, hsniper: 720, drum: 150, cinder: 240,
 };
 
 const LOOT_VALUE = {
   pistol: 1, smg: 3, uzi: 2, ar: 5, burst: 4, dmr: 5, lmg: 5,
   shotgun: 3, tactical: 4, sniper: 6, deagle: 4, minigun: 7, rpg: 6, launcher: 6,
+  flamer: 4, hsniper: 7, drum: 4, cinder: 4,
+};
+
+// Fully automatic guns are held down in long bursts instead of tapped.
+const AUTO_BURST = {
+  ar: [10, 22], smg: [12, 25], uzi: [12, 25], cinder: [12, 25],
+  lmg: [30, 60], minigun: [40, 70], flamer: [25, 50], drum: [5, 10],
 };
 
 function los(game, a, b) {
@@ -463,33 +471,26 @@ function updateRider(bot, game, dt) {
     bot.carTick = 0;
   }
 
-  // Look down the bonnet so they steer around buildings and the shoreline.
-  const look = 100 + Math.abs(car.speed) * 0.28;
-  const ax = car.x + Math.cos(car.angle) * look;
-  const ay = car.y + Math.sin(car.angle) * look;
-  let carAhead = false;
-  for (const o of game.cars) {
-    if (o === car || o.dead) continue;
-    if (dist(ax, ay, o.x, o.y) < o.radius + car.radius + 24) { carAhead = true; break; }
+  // Whiskers: probe several headings ahead of the car for land edges,
+  // buildings, walls, rocks, trees, containers, lava and other cars.
+  const speedAbs = Math.abs(car.speed);
+  const look = 150 + speedAbs * 0.55;
+  bot.whiskT = (bot.whiskT || 0) - dt;
+  if (bot.whiskT <= 0 || !bot.whisk) {
+    bot.whiskT = 0.09;
+    bot.whisk = scanWhiskers(game, car, look, diff);
   }
-  const blocked = !game.world.isLand(ax, ay, -40) || !!game.world.buildingAt(ax, ay);
+  const ws = bot.whisk;
+  const blocked = ws.front < look * 0.92;
+  const carAhead = ws.frontCar;
+  // Brake hard when something is closer than our stopping distance.
+  const stopD = 60 + speedAbs * 0.42;
+  const mustBrake = ws.front < stopD;
 
-  // Commit to a detour for a moment instead of nudging into the obstacle.
   bot.carAvoidT = Math.max(0, (bot.carAvoidT || 0) - dt);
-  if (blocked && bot.carAvoidT <= 0) {
-    let best = null;
-    for (const side of [1, -1]) {
-      for (const turn of [0.8, 1.2, 1.6]) {
-        const h = car.angle + side * turn;
-        const px = car.x + Math.cos(h) * 150, py = car.y + Math.sin(h) * 150;
-        if (!game.world.isLand(px, py, -40) || game.world.buildingAt(px, py)) continue;
-        if (game.cars.some((o) => o !== car && !o.dead && dist(px, py, o.x, o.y) < o.radius + car.radius + 30)) continue;
-        const score = turn + (side === Math.sign(diff) ? 0 : 0.9);
-        if (!best || score < best.score) best = { h, score };
-      }
-    }
-    if (best) { bot.carAvoidH = best.h; bot.carAvoidT = 1.6; }
-    else bot.carAvoidT = 0.6;
+  if (blocked && (bot.carAvoidT <= 0 || ws.front < stopD * 1.2)) {
+    if (ws.bestH != null) { bot.carAvoidH = car.angle + ws.bestH; bot.carAvoidT = 0.7; }
+    else bot.carAvoidT = 0.4;
   }
 
   let ad = 0;
@@ -500,24 +501,27 @@ function updateRider(bot, game, dt) {
   }
 
   let thrOut = throttle, steerOut = steer, mode = 'cruise';
-  if (carAhead && !blocked) {
-    // Squeeze past traffic rather than stopping for it.
-    thrOut = Math.max(thrOut, 0.8);
-    steerOut = steerOut >= 0 ? 0.55 : -0.55;
-    mode = 'traffic';
-  }
+  // Slow down in proportion to how little room there is ahead.
+  const room = clamp(ws.front / look, 0, 1);
+  if (blocked) thrOut = Math.min(thrOut, 0.25 + room * 0.6);
   if ((bot.carStuck || 0) >= 1) {
     // Back out of whatever stopped us, then pick a new line.
-    thrOut = -1; steerOut = -clamp(diff * 1.4, -1, 1); mode = 'reverse';
+    thrOut = -1; steerOut = -clamp((ws.bestH ?? diff) * 1.6, -1, 1); mode = 'reverse';
     bot.carAvoidH = null;
     bot.carAvoidT = 0;
+  } else if (mustBrake) {
+    thrOut = speedAbs > 90 ? -1 : (ws.bestH != null && Math.abs(ws.bestH) < 1.2 ? 0.35 : -0.6);
+    steerOut = clamp((ws.bestH ?? (diff >= 0 ? 1 : -1)) * 2.2, -1, 1);
+    mode = 'brake';
   } else if (bot.carAvoidT > 0 && bot.carAvoidH != null) {
-    thrOut = 0.7; steerOut = clamp(ad * 2.4, -1, 1); mode = 'avoid';
-  } else if (blocked) {
-    thrOut = 0.35; steerOut = (diff >= 0 ? 1 : -1) * 0.8; mode = 'blocked';
+    thrOut = Math.min(thrOut, 0.55 + room * 0.3); steerOut = clamp(ad * 2.6, -1, 1); mode = 'avoid';
+  } else if (carAhead) {
+    thrOut = Math.min(thrOut, 0.6);
+    steerOut = clamp((ws.bestH ?? 0.5) * 2, -1, 1);
+    mode = 'traffic';
   }
   car.drive(dt, game, thrOut, steerOut);
-  car.dbg = { thr: thrOut, steer: steerOut, mode, blocked, stuck: bot.carStuck || 0, avoidT: bot.carAvoidT };
+  car.dbg = { thr: thrOut, steer: steerOut, mode, blocked, front: Math.round(ws.front), stuck: bot.carStuck || 0, avoidT: bot.carAvoidT };
 
   if (bot.carStuck > 5) { car.badT = 10; game.exitCar(bot); bot.carCd = 6; }
   else if (car.hp < car.maxHp * 0.3 && Math.random() < dt * 0.9) { game.exitCar(bot); bot.carCd = 6; }
@@ -810,8 +814,12 @@ function tryShoot(bot, game, threat, dt) {
   if (bot.toolActive) bot.toolActive = false;
   const w = bot.weapon;
   if (!w) return;
-  if (bot.reloadT > 0 || bot.healT > 0) return;
+  if (bot.burstGun !== w) { bot.burstGun = w; bot.burstLeft = 0; bot.burstShots = 0; }
+  if (bot.reloadT > 0 || bot.healT > 0) { bot.burstLeft = 0; bot.burstShots = 0; return; }
   if (w.mag <= 0) {
+    if (bot.burstShots && AUTO_BURST[w.def.id]) logBurst(game, w.def.id, bot.burstShots);
+    bot.burstLeft = 0;
+    bot.burstShots = 0;
     if ((bot.ammo[w.def.ammo] || 0) > 0) bot.startReload(game);
     else {
       const alt = bot.weapons.map((x, i) => (x && x !== w && x.mag > 0 ? i : -1)).filter((i) => i >= 0);
@@ -831,24 +839,48 @@ function tryShoot(bot, game, threat, dt) {
   bot.angle = a;
 
   const early = game.time < 26;
-  const acc = (early ? 0.55 : 0.82) * (bot.skill?.acc || 1) * (bot.hp < 40 ? 0.8 : 1) * clamp(1.15 - threat.d / 1200, 0.55, 1.1);
+  const auto = AUTO_BURST[w.def.id];
+  // Holding the trigger blooms the spread, so long bursts stay fair.
+  const bloom = auto ? clamp(1 - (bot.burstShots || 0) * 0.018, 0.55, 1) : 1;
+  const acc = (early ? 0.55 : 0.82) * (bot.skill?.acc || 1) * (bot.hp < 40 ? 0.8 : 1)
+    * clamp(1.15 - threat.d / 1200, 0.55, 1.1) * bloom;
   if (bot.fire(game, a, acc)) {
-    const sniper = w.def.id === 'sniper' || w.def.id === 'dmr';
-    const lmg = w.def.id === 'lmg' || w.def.id === 'minigun';
+    if (auto) {
+      if (!(bot.burstLeft > 0)) { bot.burstLeft = randInt(auto[0], auto[1]); bot.burstShots = 0; }
+      bot.burstLeft--;
+      bot.burstShots = (bot.burstShots || 0) + 1;
+      if (bot.burstLeft > 0 && w.mag > 0) {
+        bot.firePause = 0;
+      } else {
+        logBurst(game, w.def.id, bot.burstShots);
+        bot.burstLeft = 0;
+        bot.burstShots = 0;
+        bot.firePause = rand(0.4, 0.9) * (1.1 - (bot.skill?.aggro || 1) * 0.12);
+      }
+      return;
+    }
+    const sniper = w.def.id === 'sniper' || w.def.id === 'dmr' || w.def.id === 'hsniper';
     bot.firePause = w.def.burst
       ? rand(0.5, 0.9)
       : sniper ? rand(1.7, 3.0)
-        : lmg ? rand(0.9, 1.7)
-          : rand(0.85, 1.8);
+        : rand(0.85, 1.8);
     bot.firePause *= 1.1 - (bot.skill?.aggro || 1) * 0.12;
     if (Math.random() < 0.45) bot.firePause += rand(0.5, 1.2);
   }
 }
 
+// Small rolling record of finished bot bursts, read by the debug hooks.
+function logBurst(game, id, n) {
+  if (!n) return;
+  const stats = game.burstStats || (game.burstStats = {});
+  const s = stats[id] || (stats[id] = { bursts: 0, shots: 0, max: 0 });
+  s.bursts++; s.shots += n; if (n > s.max) s.max = n;
+}
+
 function nearestEnemyAny(bot, game, range) {
   let best = null, bestD = range * range;
   for (const a of game.actors) {
-    if (a === bot || !a.alive || a.team === bot.team || a.downed || a.state !== 'ground') continue;
+    if (a === bot || !a.alive || a.team === bot.team || a.downed || a.state !== 'ground' || a.npc) continue;
     const d2 = (a.x - bot.x) ** 2 + (a.y - bot.y) ** 2;
     if (d2 < bestD) { bestD = d2; best = a; }
   }
@@ -942,6 +974,14 @@ function decideGoalRaw(bot, game) {
     }
   }
 
+  // A landed supply drop is worth a long walk.
+  const drop = nearestSupplyForBot(bot, game);
+  if (drop && (!leader || leader === bot || dist(leader.x, leader.y, drop.x, drop.y) < 900)) {
+    bot.goal = drop;
+    bot.goalT = 4;
+    return;
+  }
+
   const chest = nearestChestForBot(bot, game);
   if (chest && bot.weaponCount() < 4 && (!leader || dist(leader.x, leader.y, chest.x, chest.y) < 560)) {
     bot.goal = chest;
@@ -991,10 +1031,22 @@ function decideGoalRaw(bot, game) {
   bot.goalT = rand(6, 11);
 }
 
+function nearestSupplyForBot(bot, game) {
+  let best = null, bestD = 2400;
+  const s = game.storm;
+  for (const c of game.chests) {
+    if (!c.supply || c.opened || c.alt > 0) continue;
+    if (dist(c.x, c.y, s.cx, s.cy) > s.radius - 120) continue;
+    const d = dist(bot.x, bot.y, c.x, c.y);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+
 function nearestChestForBot(bot, game) {
   let best = null, bestD = 700;
   for (const c of game.chests) {
-    if (c.opened) continue;
+    if (c.opened || c.alt > 0) continue;
     const d = dist(bot.x, bot.y, c.x, c.y);
     if (d < bestD) { bestD = d; best = c; }
   }
@@ -1046,7 +1098,9 @@ function obstacleAvoid(bot, game, want) {
 
 function bumping(bot, game, x, y) {
   const w = game.world;
-  return w.blocksShot(bot.x, bot.y, x, y);
+  if (w.blocksShot(bot.x, bot.y, x, y)) return true;
+  // Walk around lava pools unless already standing in one.
+  return !!(w.lavaPools && w.lavaPools.length && w.inLava(x, y) && !w.inLava(bot.x, bot.y));
 }
 
 function applyMove(bot, game, dt) {
@@ -1072,4 +1126,173 @@ function separate(bot, game, dt) {
       bot.y += (dy / d) * push;
     }
   }
+}
+
+// ---------------------------------------------------------------- driving
+const WHISKERS = [0, 0.3, -0.3, 0.62, -0.62, 0.95, -0.95, 1.35, -1.35];
+const _wq = [];
+
+function carObstacleAt(game, car, x, y) {
+  const w = game.world;
+  const pad = car.radius * 0.7;
+  if (!w.isLand(x, y, 30)) return 1;
+  if (w.inAnyLake(x, y)) return 1;
+  if (w.inLava && w.inLava(x, y)) return 1;
+  if (w.buildingAt(x, y)) return 1;
+  for (const o of w.nearby('walls', x - pad, y - pad, x + pad, y + pad, _wq)) {
+    if (o.b) continue;
+    if (x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad) return 1;
+  }
+  for (const o of w.nearby('crates', x - pad - 50, y - pad - 50, x + pad + 50, y + pad + 50, _wq)) {
+    if (dist(x, y, o.x, o.y) < pad + 44) return 1;
+  }
+  for (const o of w.nearby('rocks', x - pad - 40, y - pad - 40, x + pad + 40, y + pad + 40, _wq)) {
+    if (dist(x, y, o.x, o.y) < o.r * 0.8 + pad) return 1;
+  }
+  for (const o of w.nearby('trees', x - pad - 40, y - pad - 40, x + pad + 40, y + pad + 40, _wq)) {
+    if (!o.dead && dist(x, y, o.x, o.y) < o.r * 0.55 + pad) return 1;
+  }
+  for (const o of game.cars) {
+    if (o === car || o.dead) continue;
+    const dx = x - o.x, dy = y - o.y;
+    const r = o.radius + pad;
+    if (dx * dx + dy * dy < r * r) return 2;
+  }
+  return 0;
+}
+
+// Returns clear distance straight ahead and the best detour heading
+// (relative to the car), preferring headings close to the goal.
+function scanWhiskers(game, car, look, goalDiff) {
+  const step = 34;
+  let front = look, frontCar = false, bestH = null, bestScore = -Infinity, frontClear = true;
+  for (const h of WHISKERS) {
+    const ang = car.angle + h;
+    const reach = h === 0 ? look : look * (1 - Math.abs(h) * 0.22);
+    let clear = reach;
+    for (let d = step; d <= reach; d += step) {
+      const hit = carObstacleAt(game, car, car.x + Math.cos(ang) * d, car.y + Math.sin(ang) * d);
+      if (hit) {
+        clear = d - step;
+        if (h === 0 && hit === 2) frontCar = true;
+        break;
+      }
+    }
+    if (h === 0) { front = clear; frontClear = clear >= reach; }
+    let gd = goalDiff - h;
+    while (gd > Math.PI) gd -= TAU;
+    while (gd < -Math.PI) gd += TAU;
+    const score = (clear / reach) * 3 - Math.abs(gd) * 0.9 - Math.abs(h) * 0.25;
+    if (score > bestScore) { bestScore = score; bestH = h; }
+  }
+  if (frontClear && bestH === 0) bestH = 0;
+  return { front, frontCar, bestH };
+}
+
+// ---------------------------------------------------------------- fortress NPCs
+// Lava and his guards hold their posts, fight anyone who comes close and
+// walk back once the threat is gone. They never leave the fortress area.
+export function updateNpc(bot, game, dt) {
+  if (!bot.alive) return;
+  bot.updateTimers(dt, game);
+  if (!bot.alive) return;
+  bot.thinkT = (bot.thinkT || 0) - dt;
+  const post = bot.post || { x: bot.x, y: bot.y };
+  const leash = bot.leash || 700;
+  if (bot.thinkT <= 0) {
+    bot.thinkT = rand(0.18, 0.32);
+    const sight = bot.boss ? 980 : 780;
+    const seen = findVisibleEnemy(bot, game, sight);
+    if (seen && dist(seen.a.x, seen.a.y, post.x, post.y) < leash + 450) {
+      if (bot.target !== seen.a) bot.reactT = rand(0.35, 0.7) * (bot.boss ? 0.7 : 1);
+      bot.target = seen.a;
+      bot.lastSeen = { x: seen.a.x, y: seen.a.y };
+      bot.targetSeen = 0;
+      bot.alerted = 6;
+    } else if (bot.target) {
+      const t = bot.target;
+      if (!t.alive || t.downed || t.state !== 'ground' || dist(t.x, t.y, post.x, post.y) > leash + 650) bot.target = null;
+      else {
+        bot.targetSeen = (bot.targetSeen || 0) + 0.25;
+        if (bot.targetSeen > 4) bot.target = null;
+      }
+    }
+    // Whoever shot us becomes the target, and guards call for help.
+    const att = bot.lastAttacker;
+    if (!bot.target && att && att.alive && !att.downed && att.team !== bot.team && bot.lastHitT < 2.5
+      && dist(att.x, att.y, post.x, post.y) < leash + 700) {
+      bot.target = att;
+      bot.lastSeen = { x: att.x, y: att.y };
+      bot.reactT = Math.min(bot.reactT || 0.4, 0.4);
+    }
+    if (!bot.target && game.npcs) {
+      for (const o of game.npcs) {
+        if (o === bot || !o.alive || !o.target || !o.target.alive || o.target.downed) continue;
+        if (dist(o.x, o.y, bot.x, bot.y) > 950) continue;
+        if (dist(o.target.x, o.target.y, post.x, post.y) > leash + 450) continue;
+        bot.target = o.target;
+        bot.lastSeen = { x: o.target.x, y: o.target.y };
+        bot.reactT = rand(0.4, 0.8);
+        break;
+      }
+    }
+  }
+  if (bot.reactT > 0) bot.reactT -= dt;
+
+  let moving = false;
+  const tgt = bot.target;
+  const fromPost = dist(bot.x, bot.y, post.x, post.y);
+  if (tgt && tgt.alive && !tgt.downed) {
+    const d = dist(bot.x, bot.y, tgt.x, tgt.y);
+    const vis = los(game, bot, tgt);
+    if (vis) { bot.lastSeen = { x: tgt.x, y: tgt.y }; bot.targetSeen = 0; }
+    bot.aim = approachAngle(bot.aim, angleTo(bot.x, bot.y, tgt.x, tgt.y), dt * 8);
+    bot.angle = bot.aim;
+    if (bot.boss && bot.switchCd <= 0) {
+      // Mythic sniper at range, mythic pistol up close.
+      const want = d > 430 && bot.weapons[0] ? 0 : 1;
+      if (bot.slot !== want && bot.weapons[want]) { bot.slot = want; bot.switchCd = 0.9; bot.reloadT = 0; }
+    }
+    if (bot.reactT <= 0 && vis) tryShoot(bot, game, { a: tgt, d }, dt);
+    const pref = PREF_RANGE[bot.weapon?.def.id] || 300;
+    if (fromPost > leash) {
+      moveTo(bot, game, post.x, post.y, dt, 1);
+      moving = true;
+    } else if (!vis && bot.lastSeen && dist(bot.lastSeen.x, bot.lastSeen.y, post.x, post.y) < leash) {
+      moveTo(bot, game, bot.lastSeen.x, bot.lastSeen.y, dt, 1);
+      moving = true;
+    } else if (d > pref * 1.25) {
+      moveTo(bot, game, tgt.x, tgt.y, dt, 1);
+      moving = true;
+    } else if (d < pref * 0.6) {
+      bot.moveAngle = angleTo(tgt.x, tgt.y, bot.x, bot.y) + 0.4 * (bot.strafeDir || 1);
+      moving = true;
+    } else {
+      bot.moveAngle = angleTo(bot.x, bot.y, tgt.x, tgt.y) + (Math.PI / 2) * (bot.strafeDir || 1);
+      moving = true;
+      if (Math.random() < dt * 0.8) bot.strafeDir = -(bot.strafeDir || 1);
+    }
+  } else {
+    bot.target = null;
+    bot.burstLeft = 0;
+    if (fromPost > 34) {
+      moveTo(bot, game, post.x, post.y, dt, 0.8);
+      moving = true;
+    } else {
+      bot.lookAround = (bot.lookAround || 0) + dt * 0.5;
+      bot.aim = approachAngle(bot.aim, bot.lookAround, dt * 1.2);
+    }
+    const w = bot.weapon;
+    if (w && w.mag < w.def.mag && bot.reloadT <= 0 && bot.ammoFor(w) > 0) bot.startReload(game);
+    // Guards slowly recharge their shields while nobody is around.
+    if (bot.lastHitT > 6) bot.shield = Math.min(bot.maxShield, bot.shield + dt * 6);
+  }
+  if (moving) {
+    const sp = (bot.speed || 170) * (tgt ? 1 : 0.7);
+    bot.vx = Math.cos(bot.moveAngle) * sp;
+    bot.vy = Math.sin(bot.moveAngle) * sp;
+  } else { bot.vx *= 0.6; bot.vy *= 0.6; }
+  applyMove(bot, game, dt);
+  separate(bot, game, dt);
+  bot.walk += Math.hypot(bot.vx, bot.vy) * dt * 0.035;
 }

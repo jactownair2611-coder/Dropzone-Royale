@@ -1,9 +1,15 @@
 export const RARITIES = [
-  { id: 'common', name: 'Common', color: '#a7b0bf', dark: '#6b7484', mult: 1.0 },
-  { id: 'rare', name: 'Rare', color: '#4c9aff', dark: '#2a63b8', mult: 1.12 },
-  { id: 'epic', name: 'Epic', color: '#b26bff', dark: '#7434c9', mult: 1.26 },
-  { id: 'legendary', name: 'Legendary', color: '#ffb830', dark: '#c07d00', mult: 1.42 },
+  { id: 'common', name: 'Common', color: '#a7b0bf', dark: '#6b7484', glow: 'rgba(167,176,191,0.28)', mult: 1.0 },
+  { id: 'rare', name: 'Rare', color: '#4c9aff', dark: '#2a63b8', glow: 'rgba(76,154,255,0.3)', mult: 1.12 },
+  { id: 'epic', name: 'Epic', color: '#b26bff', dark: '#7434c9', glow: 'rgba(178,107,255,0.32)', mult: 1.26 },
+  { id: 'legendary', name: 'Legendary', color: '#ffb830', dark: '#c07d00', glow: 'rgba(255,184,48,0.36)', mult: 1.42 },
+  // Season 1: only Lava carries these.
+  { id: 'mythic', name: 'Mythic', color: '#ff4d2e', dark: '#a8200c', glow: 'rgba(255,77,46,0.45)', mult: 1.62 },
 ];
+
+export const MAX_RARITY = RARITIES.length - 1;
+export const LEGENDARY = 3;
+export const MYTHIC = 4;
 
 export const AMMO = {
   light: { name: 'Light', color: '#ffd23f', max: 220 },
@@ -78,6 +84,27 @@ export const WEAPONS = {
     spread: 0.095, speed: 1800, reload: 5.5, auto: true, len: 60, kick: 1.6,
     pellets: 1, rarityBase: 3, range: 820, sound: 'smg',
   },
+  // ---- Season 1: Lava Flows
+  flamer: {
+    id: 'flamer', name: 'Flamethrower', ammo: 'light', damage: 5, rpm: 840, mag: 60,
+    spread: 0.16, speed: 620, reload: 2.6, auto: true, len: 48, kick: 0.5,
+    pellets: 2, rarityBase: 1, range: 300, sound: 'smg', flame: true, season: 1,
+  },
+  hsniper: {
+    id: 'hsniper', name: 'Heavy Sniper', ammo: 'heavy', damage: 118, rpm: 26, mag: 1,
+    spread: 0.003, speed: 3800, reload: 2.9, auto: false, len: 64, kick: 5.2,
+    pellets: 1, rarityBase: 2, range: 1650, sound: 'sniper', season: 1,
+  },
+  drum: {
+    id: 'drum', name: 'Drum Shotgun', ammo: 'shells', damage: 7, rpm: 230, mag: 12,
+    spread: 0.16, speed: 1450, reload: 3.0, auto: true, len: 40, kick: 2.1,
+    pellets: 5, rarityBase: 1, range: 300, sound: 'shotgun', season: 1,
+  },
+  cinder: {
+    id: 'cinder', name: 'Cinder SMG', ammo: 'light', damage: 14, rpm: 820, mag: 36,
+    spread: 0.05, speed: 1900, reload: 1.9, auto: true, len: 36, kick: 0.9,
+    pellets: 1, rarityBase: 1, range: 600, sound: 'smg', season: 1,
+  },
   launcher: {
     id: 'launcher', name: 'Grenade Launcher', ammo: 'rockets', damage: 85, rpm: 45, mag: 4,
     spread: 0.02, speed: 820, reload: 3.0, auto: false, len: 46, kick: 3.6,
@@ -87,18 +114,20 @@ export const WEAPONS = {
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
 
+// Higher tiers are much harder to find: about 64% common, 25% rare,
+// 9% epic and 2% legendary before any boost. Mythic never rolls.
 export function rollRarity(base = 0, boost = 0) {
   const r = Math.random() + boost;
   let idx = 0;
-  if (r > 0.94) idx = 3;
-  else if (r > 0.78) idx = 2;
-  else if (r > 0.5) idx = 1;
-  return Math.max(base, idx);
+  if (r > 0.98) idx = 3;
+  else if (r > 0.89) idx = 2;
+  else if (r > 0.64) idx = 1;
+  return Math.min(LEGENDARY, Math.max(base, idx));
 }
 
 export function makeWeapon(id, rarity) {
   const def = WEAPONS[id];
-  return { id, def, rarity: Math.min(3, rarity ?? rollRarity(def.rarityBase)), mag: def.mag };
+  return { id, def, rarity: Math.min(MAX_RARITY, rarity ?? rollRarity(def.rarityBase)), mag: def.mag };
 }
 
 export function weaponDamage(w, dmgMult = 1) {
@@ -201,6 +230,34 @@ export function drawGun(ctx, w, scale = 1, flash = 0) {
     body(32, -7, 10, 14, dark);
     body(6, -10, 14, 5, rar.color);
     body(-8, -5, 10, 10, dark);
+  } else if (d.id === 'flamer') {
+    body(0, -5, 30, 10, '#5a3a2a');
+    body(28, -3, 14, 6, dark);
+    body(42, -4, 5, 8, '#ff7a1a');
+    body(4, 5, 14, 8, '#c9562a');
+    body(-8, -4, 9, 8, rar.color);
+    body(14, -9, 8, 4, metal);
+  } else if (d.id === 'hsniper') {
+    body(0, -4.5, 34, 9, '#2b2228');
+    body(32, -2, 32, 4, metal);
+    body(58, -3.5, 6, 7, dark);
+    body(6, -10, 18, 6, rar.color);
+    body(-14, -5, 14, 10, '#4a2a22');
+    body(10, 4, 6, 9, dark);
+  } else if (d.id === 'drum') {
+    body(0, -5, 26, 10, '#4a3f3a');
+    body(24, -3, 16, 6, dark);
+    ctx.fillStyle = '#6b5148';
+    ctx.beginPath();
+    ctx.arc(12, 7, 7, 0, Math.PI * 2);
+    ctx.fill();
+    body(-9, -4, 9, 8, rar.color);
+  } else if (d.id === 'cinder') {
+    body(0, -4, 24, 8, '#3a2e2e');
+    body(22, -2, 14, 4, dark);
+    body(6, 2, 6, 10, '#ff6a2a');
+    body(-7, -3, 8, 6, rar.color);
+    body(10, -7, 8, 3, '#ff9f43');
   } else if (d.id === 'rpg') {
     body(0, -6, 46, 12, '#5d6b3f');
     body(40, -7, 6, 14, dark);

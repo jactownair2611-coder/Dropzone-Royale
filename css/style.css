@@ -569,3 +569,120 @@ button.ghost.small { padding: 8px 12px; font-size: 12px; border-radius: 9px; box
 }
 .car-panel .car-seats { font-size: 11px; opacity: 0.8; font-weight: 700; }
 .car-panel .car-seats b { color: #fff8e8; }
+
+/* ---------- Season 1: Lava Flows menu ---------- */
+.s1-screen {
+  background:
+    radial-gradient(circle at 78% 18%, rgba(255, 106, 26, 0.38), transparent 46%),
+    radial-gradient(circle at 15% 90%, rgba(255, 77, 26, 0.22), transparent 50%),
+    linear-gradient(180deg, rgba(28, 16, 20, 0.78), rgba(16, 10, 14, 0.9));
+}
+.menu-shell.s1 {
+  width: min(1000px, 95vw);
+  max-height: calc(100vh - 52px);
+  overflow: auto;
+  grid-template-columns: 1fr 272px;
+  grid-template-areas: "hero hero" "main side" "news news" "reset reset";
+  gap: 16px 18px;
+  padding: 0 24px 22px;
+  background: linear-gradient(180deg, #2a1d20 0%, #1f1518 100%);
+  color: var(--cream);
+  box-shadow: 0 16px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 138, 61, 0.35);
+}
+.s1 .season-hero {
+  grid-area: hero;
+  margin: 0 -24px;
+  padding: 22px 26px 18px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+  border-radius: 24px 24px 0 0;
+  background:
+    linear-gradient(100deg, rgba(31, 21, 24, 0.94) 0%, rgba(31, 21, 24, 0.55) 55%, rgba(31, 21, 24, 0.1) 100%),
+    linear-gradient(180deg, #ff8a2a 0%, #d9361a 70%, #5a1a10 100%);
+  border-bottom: 2px solid rgba(255, 138, 61, 0.45);
+}
+.s1 .season-chip {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  background: #ffd23f; color: #2a1d20;
+  font-size: 11px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.s1 .season-title {
+  font-family: var(--font-display); font-size: 52px; line-height: 0.95; margin: 8px 0 6px;
+  color: #fff3d2; text-shadow: 0 3px 0 #a8200c;
+}
+.s1 .season-sub { margin: 0; max-width: 520px; font-weight: 700; font-size: 14px; color: rgba(255, 243, 210, 0.86); line-height: 1.45; }
+.s1 .season-sub b { color: #ffb830; }
+.s1 .hero-art { width: 220px; height: 120px; flex: none; margin-bottom: -18px; }
+.s1 .menu-main { grid-area: main; }
+.s1 .menu-side { grid-area: side; }
+.s1 .brand h1 { color: var(--cream); font-size: 40px; }
+.s1 .brand h1 span { color: #ff8a3d; }
+.s1 .brand .tagline, .s1 .mode-label { color: rgba(255, 243, 210, 0.66); }
+.s1 .mode-card {
+  background: rgba(255, 255, 255, 0.05); color: var(--cream);
+  box-shadow: inset 0 0 0 2px rgba(255, 243, 210, 0.14);
+}
+.s1 .mode-card.active { background: rgba(255, 106, 26, 0.16); box-shadow: inset 0 0 0 3px #ff8a3d, 0 4px 0 rgba(0, 0, 0, 0.3); }
+.s1 .mode-sub { color: rgba(255, 243, 210, 0.7); }
+.s1 .mode-card[data-mode="solo"] .mode-tag { color: rgba(255, 243, 210, 0.5); }
+.s1 .mode-card.active .mode-tag, .s1 .mode-tag { color: #ffb830; }
+.s1 button.primary { background: linear-gradient(180deg, #ffd23f, #ff8a2a); box-shadow: 0 6px 0 #a8360c; }
+.s1 button.primary:active { box-shadow: 0 2px 0 #a8360c; }
+.s1 button.ghost { background: rgba(255, 255, 255, 0.06); color: var(--cream); box-shadow: inset 0 0 0 2px rgba(255, 243, 210, 0.22); }
+.s1 .menu-side button.ghost.small { color: var(--cream); box-shadow: inset 0 0 0 2px rgba(255, 243, 210, 0.22); }
+.s1 .menu-stats div, .s1 .career div { background: rgba(255, 255, 255, 0.05); }
+.s1 .menu-stats b, .s1 .career b { color: #ff8a3d; }
+.s1 .menu-stats span, .s1 .career span { color: rgba(255, 243, 210, 0.62); }
+.s1 .wallet { background: #140d10; box-shadow: inset 0 0 0 2px rgba(255, 210, 63, 0.25); }
+.s1 .pass-mini { background: linear-gradient(180deg, rgba(255, 106, 26, 0.16), rgba(255, 255, 255, 0.04)); box-shadow: inset 0 0 0 2px rgba(255, 138, 61, 0.3); }
+.s1 .pass-mini-head { font-size: 10px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: #ffb830; margin-bottom: 4px; }
+.s1 .pass-mini-top, .s1 .pass-mini-xp { color: rgba(255, 243, 210, 0.75); }
+.s1 .pass-mini-top b { color: #ffd23f; }
+.s1 .pass-mini-goal { font-size: 11px; font-weight: 800; color: rgba(255, 243, 210, 0.7); margin-bottom: 8px; }
+.s1 .pass-mini-goal b { color: #ff8a3d; }
+.s1 .track { background: rgba(255, 255, 255, 0.12); }
+.s1 .track span { background: linear-gradient(90deg, #ff4d1a, #ffd23f); }
+.s1 .news-row { grid-area: news; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.s1 .news-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px 13px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 2px rgba(255, 243, 210, 0.1);
+}
+.s1 .news-card b { font-family: var(--font-display); font-size: 17px; line-height: 1.05; color: #ffd23f; }
+.s1 .news-card span { font-size: 12px; font-weight: 700; line-height: 1.4; color: rgba(255, 243, 210, 0.75); }
+.s1 .news-card.boss { background: linear-gradient(180deg, rgba(255, 77, 46, 0.22), rgba(255, 255, 255, 0.04)); box-shadow: inset 0 0 0 2px rgba(255, 77, 46, 0.45); }
+.s1 .news-card.boss b { color: #ff8a3d; }
+.s1 .season-reset { grid-area: reset; margin: 0; padding: 9px 12px; border-radius: 10px; background: rgba(255, 210, 63, 0.14); color: #ffd23f; font-size: 12px; font-weight: 800; text-align: center; }
+.s1-screen .menu-foot { color: rgba(255, 243, 210, 0.55); }
+
+@media (max-width: 900px) {
+  .menu-shell.s1 { grid-template-columns: 1fr; grid-template-areas: "hero" "main" "side" "news" "reset"; padding: 0 16px 18px; }
+  .s1 .season-hero { margin: 0 -16px; }
+  .s1 .season-title { font-size: 38px; }
+  .s1 .hero-art { width: 140px; height: 80px; }
+  .s1 .news-row { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) {
+  .s1 .hero-art { display: none; }
+  .s1 .news-row { grid-template-columns: 1fr; }
+}
+
+/* ---------- Season 1 HUD ---------- */
+.boss-bar {
+  position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%); z-index: 6;
+  width: min(340px, 64vw); padding: 8px 12px 9px; border-radius: 12px;
+  background: rgba(31, 21, 24, 0.85); box-shadow: inset 0 0 0 2px rgba(255, 106, 26, 0.6);
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center;
+}
+.boss-bar b { grid-row: span 2; font-family: var(--font-display); font-size: 22px; color: #ff8a3d; letter-spacing: 0.04em; }
+.boss-bar i { display: block; height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.boss-bar i span { display: block; height: 100%; width: 100%; border-radius: 999px; transition: width 160ms ease; }
+.boss-shield span { background: #4cc9f0; }
+.boss-hp span { background: linear-gradient(90deg, #ff4d1a, #ffb830); }
+.boss-bar small { grid-column: 1 / -1; font-size: 10px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 243, 210, 0.7); }
+.supply-pill {
+  position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 6;
+  padding: 6px 12px; border-radius: 999px; background: rgba(31, 21, 24, 0.85);
+  box-shadow: inset 0 0 0 2px #ffb830; color: #ffd23f; font-size: 12px; font-weight: 900;
+}
+.supply-pill b { color: var(--cream); margin-left: 4px; }
+#bossBonus { background: #ff5a1f; color: #fff3d2; letter-spacing: 0.06em; text-transform: uppercase; }
+.tier-card.lava { box-shadow: inset 0 0 0 3px #ff5a1f; }

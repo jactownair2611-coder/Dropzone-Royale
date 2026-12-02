@@ -199,10 +199,13 @@ export class Car {
 
   advance(travel, dt, game) {
     const world = game.world;
+    this.odo = (this.odo || 0) + Math.abs(travel);
+    const hard = Math.abs(this.speed) > 160;
     let nx = this.x + Math.cos(this.angle) * travel;
     let ny = this.y + Math.sin(this.angle) * travel;
     const margin = -60;
     if (!world.isLand(nx, ny, margin)) {
+      this.crashes = (this.crashes || 0) + 1; if (hard) this.hardCrashes = (this.hardCrashes || 0) + 1;
       this.speed *= -0.22;
       this.rumble = 0.16;
       game.burst(this.x + Math.cos(this.angle) * 40, this.y + Math.sin(this.angle) * 40, '#e7d7a8', 6, 130, 0.4, 4);
@@ -212,8 +215,31 @@ export class Car {
     if (b) {
       this.speed *= -0.15;
       this.rumble = 0.2;
+      this.crashes = (this.crashes || 0) + 1; if (hard) this.hardCrashes = (this.hardCrashes || 0) + 1;
       game.burst(nx, ny, '#d8c9a8', 8, 150, 0.4, 4);
       return;
+    }
+    // Fortress walls, built walls and shipping containers stop cars too.
+    const wp = this.radius * 0.7;
+    const near = world.nearby('walls', nx - wp, ny - wp, nx + wp, ny + wp, this._walls || (this._walls = []));
+    for (const w of near) {
+      if (w.b) continue;
+      if (nx > w.x - wp && nx < w.x + w.w + wp && ny > w.y - wp && ny < w.y + w.h + wp) {
+        this.speed *= -0.18;
+        this.rumble = 0.2;
+        this.crashes = (this.crashes || 0) + 1; if (hard) this.hardCrashes = (this.hardCrashes || 0) + 1;
+        game.burst(nx, ny, w.stone ? '#6b5a52' : '#c89b62', 8, 150, 0.4, 4);
+        return;
+      }
+    }
+    const boxes = world.nearby('crates', nx - wp - 50, ny - wp - 50, nx + wp + 50, ny + wp + 50, this._boxes || (this._boxes = []));
+    for (const c of boxes) {
+      if (dist(nx, ny, c.x, c.y) < wp + 40) {
+        this.speed *= -0.18;
+        this.rumble = 0.2;
+        this.crashes = (this.crashes || 0) + 1; if (hard) this.hardCrashes = (this.hardCrashes || 0) + 1;
+        return;
+      }
     }
     // Cars jostle and scrape past each other instead of locking together.
     for (const other of game.cars) {

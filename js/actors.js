@@ -64,6 +64,8 @@ export class Actor {
     this.speed = opts.isBot ? rand(196, 176) : 210;
     this.hp = 100;
     this.shield = 0;
+    this.maxHp = 100;
+    this.maxShield = 100;
     this.alive = true;
     this.state = 'bus';
     this.alt = 0;
@@ -254,7 +256,7 @@ export class Actor {
   startHeal() {
     if (this.downed) return false;
     if (this.healT > 0 || this.heals <= 0) return false;
-    if (this.hp >= 100 && this.shield >= 100) return false;
+    if (this.hp >= this.maxHp && this.shield >= this.maxShield) return false;
     this.healKind = 'medkit';
     this.healT = 2.8;
     this.reloadT = 0;
@@ -263,8 +265,8 @@ export class Actor {
 
   applyHeal() {
     this.heals = Math.max(0, this.heals - 1);
-    this.hp = Math.min(100, this.hp + 45);
-    this.shield = Math.min(100, this.shield + 25);
+    this.hp = Math.min(this.maxHp, this.hp + 45);
+    this.shield = Math.min(this.maxShield, this.shield + 25);
     this.healT = 0;
     this.healKind = null;
   }

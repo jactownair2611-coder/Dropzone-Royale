@@ -2,22 +2,33 @@ import {
   clamp, dist, angleTo, rand, pick, randInt, TAU, formatTime, lerp,
 } from './util.js';
 import { World } from './world.js';
-import { Actor, BOT_NAMES, rollSkill } from './actors.js';
-import { SKINS, GLIDERS, PICKAXES } from './meta.js';
-import { updateBot } from './bots.js';
+import { Actor, BOT_NAMES, rollSkill, SKILLS } from './actors.js';
+import { SKINS, GLIDERS, PICKAXES, LAVA_SKIN, GUARD_SKIN } from './meta.js';
+import { updateBot, updateNpc } from './bots.js';
 import { Car, rollCarType } from './cars.js';
-import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
+import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel, MYTHIC, LEGENDARY } from './weapons.js';
 
+// Season 1: every phase runs about 20% longer for the bigger island.
 const STORM_PHASES = [
-  { wait: 70, shrink: 40, radius: 0.431, dps: 1 },
-  { wait: 43, shrink: 32, radius: 0.306, dps: 2 },
-  { wait: 38, shrink: 27, radius: 0.206, dps: 4 },
-  { wait: 32, shrink: 22, radius: 0.135, dps: 6 },
-  { wait: 27, shrink: 19, radius: 0.06, dps: 9 },
-  { wait: 24, shrink: 16, radius: 0.028, dps: 12 },
-  { wait: 22, shrink: 14, radius: 0.012, dps: 16 },
-  { wait: 19, shrink: 14, radius: 0.0045, dps: 20 },
+  { wait: 84, shrink: 48, radius: 0.431, dps: 1 },
+  { wait: 52, shrink: 38, radius: 0.306, dps: 2 },
+  { wait: 46, shrink: 32, radius: 0.206, dps: 4 },
+  { wait: 38, shrink: 26, radius: 0.135, dps: 6 },
+  { wait: 32, shrink: 23, radius: 0.06, dps: 9 },
+  { wait: 28, shrink: 19, radius: 0.028, dps: 12 },
+  { wait: 25, shrink: 17, radius: 0.012, dps: 16 },
+  { wait: 22, shrink: 16, radius: 0.0045, dps: 20 },
 ];
+
+// The Volcano boss and the guards in his fortress share a team that never
+// counts toward players left, placement or the win check.
+export const BOSS_TEAM = 999;
+export const HENCHMEN = 15;
+// Supply drops: five crates per match, each carrying only legendary guns.
+const SUPPLY_TIMES = [115, 190, 265, 345, 430];
+const SUPPLY_ALT = 620;
+const SUPPLY_FALL = 52;
+const LAVA_DPS = 14;
 
 export const MODES = {
   solo: { id: 'solo', name: 'Solo', teamSize: 1, blurb: '100 players, no help' },
@@ -33,6 +44,7 @@ export const TEAM_COLORS = [
 const LOOT_BY_WEAPON = {
   pistol: 16, smg: 16, uzi: 13, ar: 15, burst: 11, dmr: 8, lmg: 6,
   shotgun: 12, tactical: 8, sniper: 6, deagle: 6, minigun: 2, rpg: 3, launcher: 3,
+  flamer: 6, hsniper: 3, drum: 5, cinder: 10,
 };
 
 export const REVIVE_TIME = 3.6;
@@ -79,6 +91,7 @@ export class Game {
     const teamSize = modeDef.teamSize;
     this.world = new World();
     this.time = 0;
+    this.burstStats = {};
     this.over = false;
     this.won = false;
     this.playerDead = false;
@@ -112,7 +125,7 @@ export class Game {
     this.bus.path = path;
     this.bus.angle = path.angle;
     this.bus.t = 0;
-    this.bus.dur = 118;
+    this.bus.dur = 150;
     this.bus.x = path.sx;
     this.bus.y = path.sy;
 
@@ -217,8 +230,134 @@ export class Game {
     this.cam.y = this.bus.y;
     this.spawnLoot();
     this.spawnCars();
+    this.spawnFortress(idx);
+    this.supply = SUPPLY_TIMES.map((t) => ({ at: t + rand(12, -12), done: false }));
+    this.lavaT = 0;
+    this.bossDown = false;
     this.buildItemGrid();
     this.itemGridT = 0.25;
+  }
+
+  // Lava and his 15 guards hold Magma Keep from the start of the match.
+  spawnFortress(startId) {
+    const f = this.world.fortress;
+    this.boss = null;
+    this.npcs = [];
+    if (!f) return;
+    let id = startId + 1000;
+    const boss = new Actor({
+      id: id++, name: 'Lava', isBot: true, team: BOSS_TEAM, x: f.boss.x, y: f.boss.y,
+      preset: LAVA_SKIN, skill: SKILLS.elite || SKILLS.veteran, glider: GLIDERS[0], tool: PICKAXES[0],
+    });
+    boss.npc = true;
+    boss.boss = true;
+    boss.state = 'ground';
+    boss.maxHp = 200; boss.hp = 200;
+    boss.maxShield = 100; boss.shield = 100;
+    boss.r = 24;
+    boss.speed = 165;
+    boss.dmgMult = 0.62;
+    boss.weapons[0] = makeWeapon('sniper', MYTHIC);
+    boss.weapons[1] = makeWeapon('pistol', MYTHIC);
+    boss.slot = 1;
+    boss.ammo.heavy = 60; boss.ammo.light = 160;
+    boss.heals = 0;
+    boss.post = { x: f.boss.x, y: f.boss.y };
+    boss.leash = 900;
+    boss.thinkT = 0;
+    this.boss = boss;
+    this.actors.push(boss);
+    this.npcs.push(boss);
+    const guns = ['ar', 'ar', 'smg', 'cinder', 'shotgun', 'burst', 'drum'];
+    for (let i = 0; i < HENCHMEN; i++) {
+      const post = f.posts[i % f.posts.length];
+      const g = new Actor({
+        id: id++, name: `Guard ${i + 1}`, isBot: true, team: BOSS_TEAM, x: post.x, y: post.y,
+        preset: GUARD_SKIN, skill: SKILLS.regular, glider: GLIDERS[0], tool: PICKAXES[0],
+      });
+      g.npc = true;
+      g.henchman = true;
+      g.state = 'ground';
+      g.maxHp = 100; g.hp = 100;
+      g.maxShield = 100; g.shield = 100;
+      g.speed = 178;
+      g.dmgMult = 0.4;
+      const gun = makeWeapon(guns[i % guns.length], randInt(1, 2));
+      g.weapons[0] = gun;
+      g.slot = 0;
+      g.giveAmmo(gun.def.ammo, 400);
+      g.heals = 0;
+      g.post = { x: post.x, y: post.y };
+      g.leash = 760;
+      g.thinkT = rand(0.5);
+      g.strafeDir = Math.random() < 0.5 ? 1 : -1;
+      this.actors.push(g);
+      this.npcs.push(g);
+    }
+  }
+
+  // Five supply crates parachute in during the match, somewhere in the safe zone.
+  updateSupply(dt) {
+    if (!this.supply) return;
+    for (const sd of this.supply) {
+      if (sd.done || this.time < sd.at) continue;
+      sd.done = true;
+      const spot = this.supplySpot();
+      if (!spot) continue;
+      this.chests.push({ x: spot.x, y: spot.y, opened: false, bob: rand(TAU), supply: true, alt: SUPPLY_ALT });
+      if (this.player.alive) this.toast('Supply drop incoming. Check the map');
+      this.sfx.chest();
+    }
+    for (const c of this.chests) {
+      if (!c.supply || c.alt <= 0) continue;
+      c.alt = Math.max(0, c.alt - SUPPLY_FALL * dt);
+      if (c.alt === 0) {
+        this.ring(c.x, c.y, '#ffb830', 70);
+        this.burst(c.x, c.y, '#e3cfa4', 18, 220, 0.6, 5);
+      }
+    }
+  }
+
+  supplySpot() {
+    const w = this.world, s = this.storm;
+    const R = Math.max(300, Math.min(s.radius * 0.8, w.size * 0.36));
+    for (let tries = 0; tries < 80; tries++) {
+      const a = rand(TAU), r = Math.sqrt(Math.random()) * R;
+      const x = s.cx + Math.cos(a) * r, y = s.cy + Math.sin(a) * r;
+      if (!w.isLand(x, y, 300)) continue;
+      if (w.inAnyLake(x, y) || w.nearLake(x, y, 80) || w.nearLava(x, y, 120)) continue;
+      if (w.buildingAt(x, y) || w.overlapsBuilding(x - 60, y - 60, 120, 120)) continue;
+      if (w.inFortress(x, y, 100)) continue;
+      if (w.nearby('trees', x - 50, y - 50, x + 50, y + 50, []).length) continue;
+      if (w.nearby('rocks', x - 50, y - 50, x + 50, y + 50, []).length) continue;
+      if (this.chests.some((c) => c.supply && dist(c.x, c.y, x, y) < 1200)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  // Lava pools burn anyone on foot, split between shield and health.
+  updateLava(dt) {
+    this.lavaT += dt;
+    if (this.lavaT < 0.25) return;
+    const step = this.lavaT;
+    this.lavaT = 0;
+    const w = this.world;
+    if (!w.lavaPools || !w.lavaPools.length) return;
+    for (const a of this.actors) {
+      if (!a.alive || a.state !== 'ground' || a.car) continue;
+      if (!w.inLava(a.x, a.y)) continue;
+      const dmg = LAVA_DPS * step;
+      if (a.downed) { a.bleed -= dmg; if (a.bleed <= 0) this.eliminate(a, null, 'lava'); continue; }
+      const sh = Math.min(a.shield, dmg * 0.5);
+      a.shield -= sh;
+      a.hp -= dmg - sh;
+      a.hitFlash = 0.12;
+      if (Math.random() < 0.5) this.burst(a.x, a.y, '#ff7a1a', 3, 90, 0.35, 3);
+      if (a === this.player && !this._lavaWarn) { this._lavaWarn = true; this.toast('The lava burns. Get out'); }
+      if (a.hp <= 0) { a.hp = 0; this.knockOrEliminate(a, null, 'lava'); }
+    }
+    if (this.player && !w.inLava(this.player.x, this.player.y)) this._lavaWarn = false;
   }
 
   spawnCars() {
@@ -247,7 +386,8 @@ export class Game {
       }
     }
     let made = 0;
-    const limit = 260;
+    // Season 1: only 20 to 30 cars per match.
+    const limit = randInt(20, 30);
     for (const spot of spots.sort(() => Math.random() - 0.5)) {
       if (made >= limit) break;
       if (!world.isLand(spot.x, spot.y, 260)) continue;
@@ -326,32 +466,31 @@ export class Game {
     }
   }
 
+  // Season 1 loot is sparser, and better rarities are much rarer.
   spawnLoot() {
     const world = this.world;
     for (const spot of world.lootSpots) {
-      if (Math.random() < 0.18) continue;
+      if (Math.random() < 0.45) continue;
       const r = Math.random();
-      const rarity = rollRarity(0, spot.indoor ? 0.06 : 0);
-      if (r < 0.6) {
+      const rarity = rollRarity(0, spot.indoor ? 0.02 : 0);
+      if (r < 0.55) {
         this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), rarity), bob: rand(TAU) });
-      } else if (r < 0.82) {
+      } else if (r < 0.8) {
         const type = pick(['light', 'light', 'heavy', 'heavy', 'shells']);
         const amount = type === 'shells' ? randInt(8, 16) : type === 'heavy' ? randInt(24, 42) : randInt(26, 46);
         this.items.push({ kind: 'ammo', x: spot.x, y: spot.y, ammo: type, amount, bob: rand(TAU) });
-      } else if (r < 0.96) {
-        this.items.push({ kind: 'heal', x: spot.x, y: spot.y, amount: 1, bob: rand(TAU) });
       } else {
-        this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), 3), bob: rand(TAU) });
+        this.items.push({ kind: 'heal', x: spot.x, y: spot.y, amount: 1, bob: rand(TAU) });
       }
     }
     for (const c of world.chestSpots) {
-      if (Math.random() < 0.75) this.chests.push({ x: c.x, y: c.y, opened: false, bob: rand(TAU) });
+      if (Math.random() < 0.6) this.chests.push({ x: c.x, y: c.y, opened: false, bob: rand(TAU) });
     }
     for (const poi of world.pois) {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 2; i++) {
         const a = rand(TAU), r = rand(poi.r * 0.7, 50);
         const spot = world.landClamp(poi.x + Math.cos(a) * r, poi.y + Math.sin(a) * r, 150);
-        this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), rollRarity(0, 0.18)), bob: rand(TAU) });
+        this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), rollRarity(0, 0.04)), bob: rand(TAU) });
       }
     }
   }
@@ -393,7 +532,8 @@ export class Game {
       explosive: !!opts.explosive,
       blast: opts.blast || 0,
       dead: false,
-      trail: opts.explosive ? 'rocket' : opts.weapon?.id === 'sniper' || opts.weapon?.id === 'dmr' ? 'sniper' : 'bullet',
+      trail: opts.explosive ? 'rocket' : opts.weapon?.flame ? 'flame'
+        : opts.weapon?.id === 'sniper' || opts.weapon?.id === 'dmr' || opts.weapon?.id === 'hsniper' ? 'sniper' : 'bullet',
     });
   }
 
@@ -446,6 +586,7 @@ export class Game {
   }
 
   matesOf(actor) {
+    if (actor.npc) return [];
     return this.actors.filter((a) => a !== actor && a.team === actor.team && a.alive);
   }
 
@@ -455,7 +596,7 @@ export class Game {
 
   aliveTeams() {
     const teams = new Set();
-    for (const a of this.actors) if (a.alive) teams.add(a.team);
+    for (const a of this.actors) if (a.alive && !a.npc) teams.add(a.team);
     return teams.size;
   }
 
@@ -518,6 +659,7 @@ export class Game {
         if (a.isBot) updateBot(a, this, dt);
         continue;
       }
+      if (a.npc) { updateNpc(a, this, dt); continue; }
       if (a.isBot) updateBot(a, this, dt);
       else a.updateTimers(dt, this);
 
@@ -532,6 +674,8 @@ export class Game {
     this.updateCars(dt);
     this.updateBullets(dt);
     this.updateStorm(dt);
+    this.updateLava(dt);
+    this.updateSupply(dt);
     this.updateEffects(dt);
 
     let target = this.player;
@@ -693,6 +837,7 @@ export class Game {
       this.zoneTicks = 0;
       for (const a of this.actors) {
         if (!a.alive || a.state !== 'ground') continue;
+        if (a.npc) continue;
         if (dist(a.x, a.y, s.cx, s.cy) > s.radius) {
           if (a.downed) { a.bleed -= s.dps * 0.5; if (a.bleed <= 0) this.eliminate(a, null, 'storm'); continue; }
           a.hp -= s.dps * 0.5;
@@ -969,7 +1114,7 @@ export class Game {
   nearestChest(x, y, maxD) {
     let best = null, bestD = maxD * maxD;
     for (const c of this.chests) {
-      if (c.opened) continue;
+      if (c.opened || c.alt > 0) continue;
       const d2 = (c.x - x) ** 2 + (c.y - y) ** 2;
       if (d2 < bestD) { bestD = d2; best = c; }
     }
@@ -984,9 +1129,23 @@ export class Game {
   }
 
   openChest(c, a) {
-    if (c.opened) return;
+    if (c.opened || c.alt > 0) return;
     c.opened = true;
     this.sfx.chest();
+    if (c.supply) {
+      // Supply crates hold nothing but gold (legendary) weapons.
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * TAU + rand(0.6);
+        this.items.push({
+          kind: 'weapon', x: c.x + Math.cos(ang) * 50, y: c.y + Math.sin(ang) * 50,
+          weap: makeWeapon(weightedWeapon(), LEGENDARY), bob: rand(TAU),
+        });
+      }
+      this.burst(c.x, c.y, '#ffb830', 24, 260, 0.6, 5);
+      this.ring(c.x, c.y, '#ffb830', 60);
+      if (a === this.player) this.toast('Supply drop: legendary weapons');
+      return;
+    }
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * TAU + rand(0.6);
       const x = c.x + Math.cos(ang) * 44;
@@ -1007,6 +1166,7 @@ export class Game {
 
   knockOrEliminate(victim, from, cause = 'shot') {
     if (!victim.alive) return;
+    if (victim.npc) { this.eliminate(victim, from, cause); return; }
     const mates = this.matesOf(victim);
     const canBeSaved = this.mode !== 'solo' && mates.some((m) => !m.downed);
     if (!canBeSaved) {
@@ -1075,6 +1235,10 @@ export class Game {
     victim.bleed = 0;
     this.burst(victim.x, victim.y, '#ff4d6d', 18, 260, 0.6, 5);
     this.ring(victim.x, victim.y, '#ffd23f', 34);
+    if (victim.npc) {
+      this.eliminateNpc(victim, killer);
+      return;
+    }
     if (killer && killer !== victim && killer.team !== victim.team) killer.kills++;
     if (victim === this.player) { this.sfx.lose(); this.shake(14); }
     else if (killer === this.player) { this.sfx.kill(); this.toast(`Eliminated ${victim.name}`); }
@@ -1086,8 +1250,10 @@ export class Game {
     this.items.push({ kind: 'ammo', x: victim.x, y: victim.y + 22, ammo: pick(['light', 'heavy', 'shells']), amount: 30, bob: rand(TAU) });
     if (victim.heals > 0) this.items.push({ kind: 'heal', x: victim.x + 24, y: victim.y, amount: Math.min(3, victim.heals), bob: rand(TAU) });
 
-    const causeText = cause === 'storm' ? 'the storm' : cause === 'bleed' ? 'bleeding out' : killer ? killer.name : 'the storm';
-    this.killfeed.push({ killer: killer ? killer.name : 'Storm', victim: victim.name, life: 6, mine: killer === this.player || victim === this.player, cause: causeText });
+    const causeText = cause === 'lava' ? 'the lava' : cause === 'storm' ? 'the storm' : cause === 'bleed' ? 'bleeding out' : killer ? killer.name : 'the storm';
+    this.killfeed.push({
+      killer: killer ? killer.name : cause === 'lava' ? 'Lava pool' : 'Storm', victim: victim.name, life: 6,
+      mine: killer === this.player || victim === this.player, cause: causeText });
     if (victim === this.player) {
       this.spectate = killer && killer.alive ? killer : this.pickSpectate();
       if (!victim.place) victim.place = Math.max(1, this.aliveTeams());
@@ -1104,6 +1270,39 @@ export class Game {
     }
   }
 
+  // Boss and guards never count as players: no placement, no kill count.
+  eliminateNpc(victim, killer) {
+    if (victim.boss) {
+      this.bossDown = true;
+      // Lava drops a mythic sniper, a mythic pistol and a med kit.
+      const drops = [makeWeapon('sniper', MYTHIC), makeWeapon('pistol', MYTHIC)];
+      drops.forEach((w, i) => {
+        const a = (i / 2) * TAU + 0.6;
+        this.items.push({ kind: 'weapon', x: victim.x + Math.cos(a) * 40, y: victim.y + Math.sin(a) * 40, weap: w, bob: rand(TAU) });
+      });
+      this.items.push({ kind: 'heal', x: victim.x, y: victim.y + 40, amount: 1, bob: rand(TAU) });
+      this.items.push({ kind: 'ammo', x: victim.x - 36, y: victim.y - 30, ammo: 'heavy', amount: 24, bob: rand(TAU) });
+      this.items.push({ kind: 'ammo', x: victim.x + 36, y: victim.y - 30, ammo: 'light', amount: 60, bob: rand(TAU) });
+      this.ring(victim.x, victim.y, '#ff4d2e', 90);
+      this.burst(victim.x, victim.y, '#ff7a1a', 40, 320, 0.8, 6);
+      if (killer) killer.bossKill = true;
+      if (killer === this.player) { this.sfx.kill(); this.shake(12); }
+      this.toast(killer === this.player ? 'You defeated Lava. Mythic loot dropped' : `${killer ? killer.name : 'Someone'} defeated Lava`);
+    } else {
+      const w = victim.weapon;
+      if (w) this.items.push({ kind: 'weapon', x: victim.x + rand(20, -20), y: victim.y + rand(20, -20), weap: w, bob: rand(TAU) });
+      this.items.push({ kind: 'ammo', x: victim.x, y: victim.y + 22, ammo: w ? w.def.ammo : 'light', amount: 30, bob: rand(TAU) });
+      if (Math.random() < 0.35) this.items.push({ kind: 'heal', x: victim.x + 22, y: victim.y, amount: 1, bob: rand(TAU) });
+      if (killer) killer.guardKills = (killer.guardKills || 0) + 1;
+      if (killer === this.player) { this.sfx.kill(); this.toast(`Took down ${victim.name}`); }
+    }
+    victim.weapons = [null, null, null, null, null];
+    this.killfeed.push({
+      killer: killer ? killer.name : 'Lava pool', victim: victim.name, life: victim.boss ? 9 : 5,
+      mine: killer === this.player, cause: killer ? killer.name : 'the lava', boss: !!victim.boss,
+    });
+  }
+
   finishMatch(place) {
     if (this.result) return this.result;
     const p = this.player;
@@ -1118,6 +1317,8 @@ export class Game {
       won: this.won,
       seconds: Math.round(this.time),
       revives: p.revives || 0,
+      bossKill: !!p.bossKill,
+      guards: p.guardKills || 0,
     };
     return this.result;
   }
@@ -1125,20 +1326,24 @@ export class Game {
   pickSpectate() {
     let best = null, bestD = Infinity;
     for (const a of this.actors) {
-      if (!a.alive || !a.isBot) continue;
+      if (!a.alive || !a.isBot || a.npc) continue;
       const d = dist(this.player.x, this.player.y, a.x, a.y);
       if (d < bestD) { bestD = d; best = a; }
     }
     return best;
   }
 
-  aliveCount() { return this.actors.filter((a) => a.alive).length; }
+  // Players left: the boss and his guards are not counted.
+  aliveCount() { return this.actors.filter((a) => a.alive && !a.npc).length; }
   stormLabel() { return formatTime(this.storm.timer); }
 }
 
 function weaponValueOf(w) {
   if (!w) return 0;
-  const base = { pistol: 1, smg: 3, uzi: 2, ar: 5, burst: 4, dmr: 5, lmg: 5, shotgun: 3, tactical: 4, sniper: 6, deagle: 4, minigun: 7, rpg: 6, launcher: 6 }[w.def.id] || 1;
+  const base = {
+    pistol: 1, smg: 3, uzi: 2, ar: 5, burst: 4, dmr: 5, lmg: 5, shotgun: 3, tactical: 4, sniper: 6, deagle: 4, minigun: 7, rpg: 6, launcher: 6,
+    flamer: 4, hsniper: 7, drum: 4, cinder: 4,
+  }[w.def.id] || 1;
   return base + w.rarity * 0.8;
 }
 

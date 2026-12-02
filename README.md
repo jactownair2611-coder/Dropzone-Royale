@@ -1,8 +1,23 @@
 # Dropzone Royale
 
-A cartoon top-down battle royale that runs entirely in the browser. One hundred participants drop from a battle bus onto an irregular 22,000 x 22,000 island split into six biomes (meadows, deep forest, frozen peaks, desert, swamp and autumn woods), loot weapons and chests, chop trees for building material and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
+A cartoon top-down battle royale that runs entirely in the browser. One hundred participants drop from a battle bus onto an irregular 32,000 x 32,000 island split into seven biomes (meadows, deep forest, frozen peaks, desert, swamp, autumn woods and the Season 1 volcano), loot weapons and chests, chop trees for building material and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
 
 This is an original game. It is not a copy of, and is not affiliated with, any other battle royale title or its assets.
+
+## Season 1: Lava Flows
+
+- New main menu with a Season 1 banner, news cards and a darker lava theme.
+- The Volcano: a new biome on the east side with ash ground, charred trees and lava pools that burn anyone standing in them.
+- Magma Keep: a large town around a stone fortress with four gates, corner towers, barracks and a central keep.
+- Boss Lava holds the keep with 100 shield and 200 health, a mythic sniper and a mythic pistol. Beat him and he drops both mythic guns, a med kit and ammo. A boss bar appears when you get close.
+- Fifteen guards (100 shield, 100 health) hold posts around the fortress, call each other in when one is attacked and fall back to their posts. Lava and his guards never count toward the players-left number and do not block a Victory.
+- Supply drops: five crates parachute in over the match at spots inside the storm, with a beacon, a landing ring, map markers and a distance readout. Each one holds three gold (legendary) weapons. Bots go for them too.
+- Four new weapons: Flamethrower, Heavy Sniper, Drum Shotgun and Cinder SMG.
+- New Mythic rarity, only from the boss.
+- The battle pass was reset for the season (coins and owned items are kept). Tiers cost more xp and matches pay less, so the pass takes roughly four times as long. Season rewards include the Lava outfit at tier 30, a Fortress Guard outfit, three gliders and two pickaxes.
+- Cars cut to 20 to 30 per match. Less ground loot overall, and higher rarities are much rarer (about 2% legendary, 9% epic).
+- Bots now hold the trigger on automatic guns: 10 to 22 rounds for assault rifles, 12 to 25 for SMGs, 30 to 60 for the LMG and 40 to 70 for the minigun, with spread that grows during the burst.
+- Bot drivers scan ahead with whisker probes and brake, steer around or reverse away from buildings, walls, rocks, trees, water, lava and other cars.
 
 ## Play
 
@@ -74,7 +89,7 @@ When a player takes lethal damage while a team mate is still standing, they go d
 ## Progression
 
 - Coins and XP are awarded after every match from kills, damage, placement and survival time.
-- The battle pass has 30 tiers of coin drops, titles and ten unlockable character skins.
+- The Season 1 battle pass has 30 tiers of coin drops, badges, outfits, gliders and pickaxes, ending with the Lava outfit. Each tier costs more xp than the last.
 - The shop sells seven outfits (300 to 1500), four gliders (250 to 1400) and four pickaxes (200 to 1200). Buying equips the item straight away.
 - The locker has Outfits, Gliders and Pickaxes tabs, shows every skin and item from both the pass and the shop, marks what you own and equips your pick. The outfit appears on the player, the squad panel and the results screen, and the glider and pickaxe appear in the air and in hand.
 - Career totals (matches, wins, kills, best placement) are kept alongside the pass.
@@ -86,11 +101,11 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - Squad pings: a fresh player ping becomes the walking goal for every team mate that has a gun, ahead of looting but behind a live fight, and danger pings come from knocked allies.
 - Team-aware AI: bots never shoot team mates, share targets through call-outs, break off to revive downed allies, heal between fights, build cover, chop wood, swap guns by range and push when an enemy is reloading.
 - Battle bus crossing the island on a random route over land and sea, with a minimap route line and free parachute steering.
-- Drivable cars scattered along every road and around the landmarks: sedan, pickup, buggy, van and sport, with two or four seats, a speed and hull bar on the HUD, and damage that ends in a burning wreck that hurts everyone nearby. Anyone in the car can shoot out of it, drivers included.
+- 20 to 30 drivable cars per match, spread along the roads and around the landmarks: sedan, pickup, buggy, van and sport, with two or four seats, a speed and hull bar on the HUD, and damage that ends in a burning wreck that hurts everyone nearby. Anyone in the car can shoot out of it, drivers included.
 - Squads use the cars too: bots take the wheel, carry a team mate or three to a far landmark, promote a passenger when the driver is knocked, then park and fight. A car that grinds to a halt is abandoned.
-- Fourteen weapons (pistol, SMG, Uzi, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, sniper, minigun, rocket launcher, grenade launcher) in four rarity tiers that scale damage.
+- Eighteen weapons (pistol, SMG, Uzi, Cinder SMG, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, drum shotgun, sniper, heavy sniper, minigun, flamethrower, rocket launcher, grenade launcher) in five rarity tiers that scale damage, with Mythic only from the boss.
 - Loot on the floor, inside buildings and in golden chests, plus ammo piles and stackable med kits. Ground loot is taken with E, never by walking over it.
-- Seventeen named landmarks, roughly 180 buildings with interiors, shipping containers, 1000+ trees, rocks, three lakes and connecting roads on an irregular 22,000 x 22,000 island split into six biomes (meadows, deep forest, frozen peaks, desert, swamp and autumn woods): a generated coastline of bays, peninsulas and a sandy shore, with deep water beyond it that nobody can enter.
+- 43 named landmarks, about 450 buildings with interiors, shipping containers, trees, rocks, lakes, lava pools and connecting roads on an irregular 32,000 x 32,000 island split into seven biomes (meadows, deep forest, frozen peaks, desert, swamp, autumn woods and volcano): a generated coastline of bays, peninsulas and a sandy shore, with deep water beyond it that nobody can enter.
 - Eight storm phases scaled to the island with increasing damage per second, a live countdown, an on-screen edge glow and a minimap circle.
 - Kill feed with knocked and eliminated states, damage numbers, hit flashes, muzzle flashes, explosions, screen shake, squad panel and a results screen that reports coins and XP earned.
 - Procedural audio for gunshots, hits, pickups, chests, the storm and the bus.

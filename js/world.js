@@ -1,6 +1,6 @@
 import { mulberry32, pick, TAU } from './util.js';
 
-export const WORLD_SIZE = 22000;
+export const WORLD_SIZE = 32000;
 const DESIGN = 8000;
 // Towns, roads and lakes keep the footprint they had on the old 13,000 map,
 // so they stay dense while the island around them grows.
@@ -33,6 +33,11 @@ export const BIOMES = {
     id: 'autumn', name: 'Amber Woods', ground: ['#b5c25c', '#adb954', '#a5b04e'], sand: '#e7d7a8', mini: '#b0b453',
     trees: ['autumn'], treeDensity: 1.8, bushDensity: 1.2, rockDensity: 0.8, bush: ['#c9762f', '#e09a3f'], rock: ['#9a9a94', '#c4c2ba'],
   },
+  // Season 1: Lava Flows
+  volcano: {
+    id: 'volcano', name: 'The Volcano', ground: ['#4a3a36', '#463632', '#41322e'], sand: '#5a4740', mini: '#4f3a34',
+    trees: ['charred', 'charred', 'deadtree'], treeDensity: 0.7, bushDensity: 0.3, rockDensity: 2.2, bush: ['#5a4a3a', '#6b4a32'], rock: ['#2a2233', '#3e3446'],
+  },
 };
 
 const BIOME_SEEDS = [
@@ -42,7 +47,9 @@ const BIOME_SEEDS = [
   ['swamp', 1800, 5500], ['swamp', 2750, 5450], ['swamp', 1500, 6400], ['swamp', 2650, 6650],
   ['desert', 6000, 6150], ['desert', 5700, 5300], ['desert', 7000, 5250], ['desert', 4300, 6750], ['desert', 5000, 5850], ['desert', 6500, 6800],
   ['meadow', 4000, 4000], ['meadow', 3100, 4050], ['meadow', 4950, 4150], ['meadow', 4000, 5100], ['meadow', 4850, 2800],
-  ['meadow', 5450, 2950], ['meadow', 6850, 4000], ['meadow', 7000, 2800], ['meadow', 4000, 3000],
+  ['meadow', 5300, 2700], ['meadow', 7000, 4750], ['meadow', 6800, 2250], ['meadow', 4000, 3000],
+  ['volcano', 6050, 3550], ['volcano', 6500, 3400], ['volcano', 6350, 3900], ['volcano', 5750, 3250], ['volcano', 5700, 3850],
+  ['volcano', 6700, 3700],
 ];
 
 const HOUSE_COLORS = ['#e9d8a6', '#f2c6a0', '#cfe3c0', '#efc9d2', '#cfe0f2', '#f4e3b2'];
@@ -54,7 +61,7 @@ export const TOWNS = [
   { name: 'Pine Point', x: 1813, y: 6053, n: 10, spread: 530 },
   { name: 'Dusty Depot', x: 6027, y: 6133, n: 11, spread: 560 },
   { name: 'Mid Town', x: 4000, y: 4000, n: 13, spread: 500 },
-  { name: 'Harbor', x: 6867, y: 4027, n: 8, spread: 430 },
+  { name: 'Harbor', x: 6950, y: 4650, n: 8, spread: 430 },
   { name: 'Quarry', x: 1307, y: 4067, n: 8, spread: 450 },
   { name: 'Airfield', x: 3813, y: 6867, n: 9, spread: 480 },
   { name: 'Orchard', x: 4827, y: 2733, n: 7, spread: 400 },
@@ -74,12 +81,28 @@ export const TOWNS = [
   { name: 'Windmill Farm', x: 3150, y: 4050, n: 7, spread: 430 },
   { name: 'Daisy Fields', x: 4950, y: 4150, n: 7, spread: 430 },
   { name: 'Rolling Hills', x: 4050, y: 5150, n: 8, spread: 450 },
-  { name: 'Lighthouse Point', x: 7000, y: 2750, n: 6, spread: 380 },
+  { name: 'Lighthouse Point', x: 6750, y: 2250, n: 6, spread: 380 },
   { name: 'Cactus Canyon', x: 6950, y: 5250, n: 8, spread: 440 },
   { name: 'Mirage Mesa', x: 5000, y: 5850, n: 8, spread: 440 },
   { name: 'Bayou Bend', x: 2900, y: 6150, n: 8, spread: 450 },
   { name: 'Croaker Creek', x: 2350, y: 7000, n: 6, spread: 380 },
+  // Season 1 towns that fill the bigger island.
+  { name: 'Ashfall', x: 6300, y: 2900, n: 7, spread: 420, biomeHint: 'volcano' },
+  { name: 'Ember Row', x: 5600, y: 4200, n: 7, spread: 420 },
+  { name: 'Snowcap Lodge', x: 3550, y: 650, n: 7, spread: 420 },
+  { name: 'Hollow Pines', x: 1500, y: 3250, n: 7, spread: 420 },
+  { name: 'Red Leaf', x: 1900, y: 2350, n: 7, spread: 420 },
+  { name: 'Mudflat', x: 1300, y: 5500, n: 7, spread: 420 },
+  { name: 'Dune Market', x: 6350, y: 5900, n: 8, spread: 440 },
+  { name: 'Clover Commons', x: 3500, y: 3450, n: 7, spread: 420 },
+  { name: 'Sunset Strip', x: 4650, y: 4700, n: 7, spread: 420 },
+  { name: 'Fern Gully', x: 2450, y: 4400, n: 7, spread: 420 },
+  { name: 'Glass Sands', x: 5300, y: 6650, n: 7, spread: 420 },
+  { name: 'Hilltop', x: 4500, y: 2150, n: 7, spread: 420 },
 ];
+
+// The Season 1 landmark: a massive volcano town with a walled fortress.
+export const MAGMA_KEEP = { name: 'Magma Keep', x: 6050, y: 3550 };
 
 // Wall and roof palettes that suit each biome.
 const BIOME_HOUSES = {
@@ -88,6 +111,7 @@ const BIOME_HOUSES = {
   swamp: { walls: ['#a89a78', '#9c8f6c', '#b5a988', '#8f8466'], roofs: ['#5d6b3f', '#6b5338', '#4f5a3a', '#7a6a4a'] },
   autumn: { walls: ['#f2d6b0', '#e9c9a0', '#f4e1c0', '#e6c2a8'], roofs: ['#b5482f', '#c9702f', '#8f3f2f', '#a65a3a'] },
   forest: { walls: ['#c9a97c', '#b8936a', '#d4b68e', '#a8865e'], roofs: ['#4a7a45', '#6b4a32', '#3f6a5a', '#8a5a3a'] },
+  volcano: { walls: ['#6b5a52', '#5e4e48', '#7a665c', '#54463f'], roofs: ['#2a2233', '#3b2a2a', '#8a2a1a', '#4a3a36'] },
 };
 
 export class World {
@@ -122,12 +146,24 @@ export class World {
       { x: 4550, y: 6300, r: 130 },
       { x: 1700, y: 3700, r: 220 },
       { x: 1500, y: 2300, r: 200 },
+      { x: 2700, y: 3700, r: 170 },
+      { x: 5200, y: 5100, r: 150 },
+      // Lava pools around the volcano: they burn anyone who walks in.
+      { x: 6600, y: 3150, r: 150, lava: true },
+      { x: 6650, y: 3950, r: 120, lava: true },
+      { x: 5600, y: 3150, r: 110, lava: true },
+      { x: 5650, y: 3980, r: 95, lava: true },
+      { x: 6400, y: 4150, r: 80, lava: true },
     ].map((l) => {
       const lake = { x: l.x * K, y: l.y * K, r: l.r * TK * 1.25 };
       lake.biome = this.biomeAt(lake.x, lake.y).id;
-      lake.kind = lake.biome === 'snow' ? 'ice' : lake.biome === 'swamp' ? 'bog' : lake.biome === 'desert' ? 'oasis' : 'water';
+      lake.kind = l.lava ? 'lava' : lake.biome === 'snow' ? 'ice' : lake.biome === 'swamp' ? 'bog' : lake.biome === 'desert' ? 'oasis' : 'water';
       return lake;
     });
+    // Lava pools are walkable (and painful), so they are kept apart from
+    // the water lakes that block movement.
+    this.lavaPools = this.lakes.filter((l) => l.kind === 'lava');
+    this.lakes = this.lakes.filter((l) => l.kind !== 'lava');
     this.lake = this.lakes[0];
     this.roads = [
       { x: 0, y: 3840, w: this.size, h: 320 },
@@ -151,6 +187,13 @@ export class World {
       { x: 2800, y: 6000, w: 200, h: 1100 },
       { x: 4900, y: 4900, w: 200, h: 1000 },
       { x: 850, y: 4750, w: 700, h: 200 },
+      // Season 1 roads: into the volcano and across the new towns.
+      { x: 4160, y: 3480, w: 1300, h: 200 },
+      { x: 6950, y: 4000, w: 200, h: 700 },
+      { x: 6300, y: 2600, w: 200, h: 500 },
+      { x: 1300, y: 3200, w: 700, h: 200 },
+      { x: 4400, y: 2100, w: 1000, h: 200 },
+      { x: 5300, y: 6600, w: 1000, h: 200 },
     ].map((r) => (r.w > r.h
       ? { x: r.x * K, y: r.y * K + r.h * (K - TK) / 2, w: r.w * K, h: r.h * TK }
       : { x: r.x * K + r.w * (K - TK) / 2, y: r.y * K, w: r.w * TK, h: r.h * K }));
@@ -158,6 +201,7 @@ export class World {
     this.cell = 200;
     this._stamp = 0;
     this.buildCoast();
+    this.buildFortress();
     this.generate();
     this.buildGrid();
   }
@@ -315,6 +359,106 @@ export class World {
     });
   }
 
+  // Lava pools hurt actors who stand in them.
+  inLava(x, y) {
+    for (const l of this.lavaPools) {
+      const dx = x - l.x, dy = y - l.y;
+      if (dx * dx + dy * dy < l.r * l.r * 0.9) return l;
+    }
+    return null;
+  }
+
+  nearLava(x, y, pad = 0) {
+    for (const l of this.lavaPools) {
+      const dx = x - l.x, dy = y - l.y;
+      const r = l.r + pad;
+      if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
+  }
+
+  inFortress(x, y, pad = 0) {
+    const f = this.fortress;
+    return !!f && x > f.x - f.half - pad && x < f.x + f.half + pad && y > f.y - f.half - pad && y < f.y + f.half + pad;
+  }
+
+  // Static stone wall (cannot be destroyed). Added before buildGrid runs.
+  addStone(x, y, w, h, color = '#3b2f33') {
+    const wall = { x, y, w, h, b: null, built: false, stone: true, color, x1: x, y1: y, x2: x + w, y2: y + h };
+    this.walls.push(wall);
+    return wall;
+  }
+
+  // Magma Keep: a walled fortress (gates on all four sides, corner towers)
+  // with a central keep where Lava waits, inside a huge volcano town.
+  buildFortress() {
+    const K = this.K;
+    const spot = this.landClamp(MAGMA_KEEP.x * K, MAGMA_KEEP.y * K, 2600);
+    const half = 820, t = 34, gate = 190;
+    const f = { x: spot.x, y: spot.y, half, gate, towers: [], posts: [], name: MAGMA_KEEP.name };
+    this.fortress = f;
+    const x0 = spot.x - half, y0 = spot.y - half, L = half * 2;
+    const seg = (L - gate) / 2;
+    // North and south walls.
+    for (const y of [y0, y0 + L - t]) {
+      this.addStone(x0, y, seg, t);
+      this.addStone(x0 + seg + gate, y, seg, t);
+    }
+    // West and east walls.
+    for (const x of [x0, x0 + L - t]) {
+      this.addStone(x, y0 + t, t, seg - t);
+      this.addStone(x, y0 + seg + gate, t, seg - t);
+    }
+    // Corner towers and gate pillars.
+    const tw = 110;
+    for (const [cx, cy] of [[x0, y0], [x0 + L - tw, y0], [x0, y0 + L - tw], [x0 + L - tw, y0 + L - tw]]) {
+      this.addStone(cx, cy, tw, tw, '#2a2233');
+      f.towers.push({ x: cx + tw / 2, y: cy + tw / 2 });
+    }
+    // The keep: a big hall with a south door, plus two barracks.
+    const keep = this.addBuilding(spot.x, spot.y - 60, 520, 400, {
+      kind: 'keep', label: 'The Keep', biome: 'volcano', door: 's',
+      wallColor: '#3b2f33', roofColor: '#8a2a1a', floorColor: '#5a4740',
+    });
+    f.keep = keep;
+    f.boss = { x: spot.x, y: spot.y - 90 };
+    for (const [dx, dy] of [[-520, 420], [520, 420], [-520, -470], [520, -470]]) {
+      this.addBuilding(spot.x + dx, spot.y + dy, 220, 170, {
+        kind: 'hall', biome: 'volcano', wallColor: '#54463f', roofColor: '#3b2a2a', floorColor: '#5a4740',
+      });
+    }
+    // Guard posts: around the keep, at the gates and on the courtyard.
+    const P = [
+      [-150, 120], [150, 120], [0, 230], [-300, -60], [300, -60],
+      [0, half - 120], [0, -half + 140], [-half + 140, 0], [half - 140, 0],
+      [-560, 200], [560, 200], [-560, -220], [560, -220], [-220, -330], [220, -330],
+    ];
+    for (const [dx, dy] of P) f.posts.push({ x: spot.x + dx, y: spot.y + dy });
+    this.pois.push({ name: MAGMA_KEEP.name, x: spot.x, y: spot.y, r: half + 1400, spread: half + 1200, biome: 'volcano', fortress: true });
+
+    // The town around the walls: about 30 buildings.
+    let placed = 0, attempts = 0;
+    const pal = BIOME_HOUSES.volcano;
+    while (placed < 30 && attempts < 900) {
+      attempts++;
+      const a = this.rr(0, TAU);
+      const rr = this.rr(half + 260, half + 1500);
+      const bx = spot.x + Math.cos(a) * rr;
+      const by = spot.y + Math.sin(a) * rr;
+      if (!this.isLand(bx, by, 300)) continue;
+      const big = this.rng() < 0.3;
+      const w = big ? this.rr(190, 260) : this.rr(120, 170);
+      const h = big ? this.rr(150, 210) : this.rr(110, 150);
+      if (this.inFortress(bx, by, 200)) continue;
+      if (this.nearLava(bx, by, 140)) continue;
+      if (this.overlapsBuilding(bx - w / 2 - 50, by - h / 2 - 50, w + 100, h + 100)) continue;
+      this.addHouse(bx, by, w, h, {
+        kind: big ? 'hall' : 'house', wallColor: pick(pal.walls), roofColor: pick(pal.roofs), floorColor: '#5a4740', biome: 'volcano',
+      });
+      placed++;
+    }
+  }
+
   inAnyLake(x, y) {
     for (const l of this.lakes) {
       const dx = x - l.x, dy = y - l.y;
@@ -350,7 +494,7 @@ export class World {
         const big = this.rng() < 0.22;
         const w = big ? this.rr(180, 250) : this.rr(110, 160);
         const h = big ? this.rr(140, 200) : this.rr(100, 150);
-        if (this.nearLake(bx, bz, 120)) continue;
+        if (this.nearLake(bx, bz, 120) || this.nearLava(bx, bz, 120) || this.inFortress(bx, bz, 260)) continue;
         if (this.overlapsBuilding(bx - w / 2 - 40, bz - h / 2 - 40, w + 80, h + 80)) continue;
         if (this.overlapsRoad(bx - w / 2 - 24, bz - h / 2 - 24, w + 48, h + 48)) continue;
         this.addHouse(bx, bz, w, h, {
@@ -370,7 +514,7 @@ export class World {
       while (tries++ < 60) {
         const raw = this.landClamp(this.rr(200, this.size - 200), this.rr(200, this.size - 200), 340);
         const bx = raw.x, bz = raw.y;
-        if (this.nearLake(bx, bz, 160)) continue;
+        if (this.nearLake(bx, bz, 160) || this.nearLava(bx, bz, 160) || this.inFortress(bx, bz, 300)) continue;
         if (this.overlapsBuilding(bx - 170, bz - 150, 340, 300)) continue;
         if (this.overlapsRoad(bx - 130, bz - 120, 260, 240)) continue;
         const fb = this.biomeIdAt(bx, bz);
@@ -383,14 +527,14 @@ export class World {
     }
 
     // Shipping containers around the depot and the harbor.
-    for (const raw of [{ x: 6027, y: 6133, n: 32, s: 600 }, { x: 6867, y: 4027, n: 24, s: 450 }]) {
+    for (const raw of [{ x: 6027, y: 6133, n: 32, s: 600 }, { x: 6950, y: 4650, n: 24, s: 450 }]) {
       const hub = { x: raw.x * K, y: raw.y * K, n: raw.n, s: raw.s * TK };
       for (let i = 0; i < hub.n; i++) {
         const x = hub.x + this.rr(-hub.s, hub.s);
         const z = hub.y + this.rr(-hub.s, hub.s);
         if (!this.isLand(x, z, 200)) continue;
         if (this.overlapsBuilding(x - 70, z - 50, 140, 100)) continue;
-        if (this.nearLake(x, z, 20)) continue;
+        if (this.nearLake(x, z, 20) || this.inFortress(x, z, 80)) continue;
         const w = 84, h = 44;
         this.crates.push({
           x, y: z, w, h, rot: this.rng() < 0.5 ? 0 : Math.PI / 2,
@@ -409,7 +553,7 @@ export class World {
       const bio = this.biomeAt(x, y);
       if (this.rng() > bio.treeDensity / 3) continue;
       if (!this.isLand(x, y, 170)) continue;
-      if (this.nearLake(x, y, 70)) continue;
+      if (this.nearLake(x, y, 70) || this.nearLava(x, y, 60) || this.inFortress(x, y, 60)) continue;
       if (this.overlapsBuilding(x - 44, y - 44, 88, 88)) continue;
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
       this.addTree(x, y, bio);
@@ -421,7 +565,7 @@ export class World {
       if (this.rng() > bio.bushDensity / 2) continue;
       if (!this.isLand(x, y, 120)) continue;
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
-      if (this.nearLake(x, y, 40)) continue;
+      if (this.nearLake(x, y, 40) || this.nearLava(x, y, 20)) continue;
       this.bushes.push({ x, y, r: this.rr(14, 26), tone: this.rng(), biome: bio.id });
     }
     for (let i = 0; i < 520 * A * 2.4; i++) {
@@ -432,7 +576,7 @@ export class World {
       if (!this.isLand(x, y, 80)) continue;
       if (this.overlapsBuilding(x - 34, y - 34, 68, 68)) continue;
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
-      if (this.nearLake(x, y, 30)) continue;
+      if (this.nearLake(x, y, 30) || this.nearLava(x, y, 30) || this.inFortress(x, y, 40)) continue;
       const big = bio.id === 'desert' || bio.id === 'snow' ? this.rng() < 0.2 : false;
       this.rocks.push({ x, y, r: big ? this.rr(30, 44) : this.rr(14, 28), tone: this.rng(), biome: bio.id });
     }
@@ -447,12 +591,13 @@ export class World {
       }
     }
 
-    for (let i = 0; i < 1400 * A; i++) {
+    // Season 1: far fewer outdoor loot spots per area.
+    for (let i = 0; i < 700 * A; i++) {
       const x = this.rr(220, this.size - 220);
       const y = this.rr(220, this.size - 220);
       if (!this.isLand(x, y, 170)) continue;
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
-      if (this.nearLake(x, y, 40)) continue;
+      if (this.nearLake(x, y, 40) || this.nearLava(x, y, 40)) continue;
       this.lootSpots.push({ x, y, indoor: false });
     }
 
@@ -464,6 +609,7 @@ export class World {
       const r = this.radiusAt(a) - this.rr(150, 320);
       const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
       const bio = this.biomeAt(x, y);
+      if (this.inFortress(x, y, 100)) continue;
       if (bio.id === 'desert') {
         if (this.rng() < 0.55) continue;
         this.trees.push({ x, y, r: this.rr(24, 32), tone: this.rng(), kind: 'palm', biome: 'desert' });
@@ -478,6 +624,7 @@ export class World {
     let size = r ?? this.rr(20, 32);
     if (kind === 'cactus') size = this.rr(15, 22);
     if (kind === 'deadtree') size = this.rr(16, 24);
+    if (kind === 'charred') size = this.rr(17, 25);
     if (kind === 'pine' || kind === 'snowpine') size *= 1.08;
     this.trees.push({ x, y, r: size, tone: this.rng(), kind, biome: bio.id });
   }
