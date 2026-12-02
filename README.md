@@ -50,7 +50,7 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - The battle pass has 30 tiers of coin drops, titles and ten unlockable character skins.
 - The locker lets you equip any unlocked skin, and your pick appears on the player and on the results screen.
 - Career totals (matches, wins, kills, best placement) are kept alongside the pass.
-- Progress saves to `localStorage` when the browser allows it and falls back to session memory when storage is blocked.
+- Progress is kept in a small first-party cookie so it survives a reload, with an in-memory fallback when cookies are blocked. Nothing leaves the browser.
 
 ## Features
 

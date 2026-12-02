@@ -50,25 +50,39 @@ function defaults() {
   };
 }
 
+const sessionSave = { raw: null };
+
+function readSave() {
+  try {
+    const hit = document.cookie.match(new RegExp('(?:^|; )' + SAVE_KEY + '=([^;]*)'));
+    if (hit) return decodeURIComponent(hit[1]);
+  } catch (e) { /* cookies blocked */ }
+  return sessionSave.raw;
+}
+
+function writeSave(raw) {
+  sessionSave.raw = raw;
+  try {
+    document.cookie = SAVE_KEY + '=' + encodeURIComponent(raw) + '; path=/; max-age=31536000; SameSite=Lax';
+  } catch (e) { /* cookies blocked: session memory only */ }
+}
+
 export const profile = {
   ...defaults(),
   load() {
+    const raw = readSave();
+    if (!raw) return;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      Object.assign(this, defaults(), data);
-    } catch (e) { /* storage blocked: session only */ }
+      Object.assign(this, defaults(), JSON.parse(raw));
+    } catch (e) { /* corrupt save: keep defaults */ }
   },
   save() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
-        coins: this.coins, xp: this.xp, matches: this.matches, wins: this.wins,
-        kills: this.kills, damage: this.damage, bestPlace: this.bestPlace,
-        ownedSkins: this.ownedSkins, equipped: this.equipped,
-        claimedTiers: this.claimedTiers, titles: this.titles,
-      }));
-    } catch (e) { /* ignore */ }
+    writeSave(JSON.stringify({
+      coins: this.coins, xp: this.xp, matches: this.matches, wins: this.wins,
+      kills: this.kills, damage: this.damage, bestPlace: this.bestPlace,
+      ownedSkins: this.ownedSkins, equipped: this.equipped,
+      claimedTiers: this.claimedTiers, titles: this.titles,
+    }));
   },
   tier() {
     return Math.min(MAX_TIER, Math.floor(this.xp / TIER_XP));
