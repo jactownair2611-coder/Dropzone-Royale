@@ -1,6 +1,6 @@
 # Dropzone Royale
 
-A cartoon top-down battle royale that runs entirely in the browser. Forty participants drop from a battle bus onto a 6000 x 6000 island, loot weapons and chests, and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
+A cartoon top-down battle royale that runs entirely in the browser. Forty participants drop from a battle bus onto an 8000 x 8000 island, loot weapons and chests, and fight inside a shrinking storm circle. You play against bots in Solo, Duo or Squad. There is no multiplayer, no accounts and no build step.
 
 This is an original game. It is not a copy of, and is not affiliated with, any other battle royale title or its assets.
 
@@ -22,7 +22,7 @@ python3 -m http.server 8000
 | Left click | Shoot |
 | Space | Jump from the bus |
 | R | Reload |
-| E | Open a chest, hold to revive a teammate |
+| E | Pick up the loot under you, open a chest, hold to revive a teammate |
 | 1 / 2 | Swap weapon slot |
 | H / J / K | Bandage / shield potion / medkit |
 | Esc | Pause |
@@ -48,18 +48,19 @@ When a player takes lethal damage while a team mate is still standing, they go d
 
 - Coins and XP are awarded after every match from kills, damage, placement and survival time.
 - The battle pass has 30 tiers of coin drops, titles and ten unlockable character skins.
-- The locker lets you equip any unlocked skin, and your pick appears on the player and on the results screen.
+- The shop sells seven more outfits for coins, from 300 up to 1500, and buying one equips it straight away.
+- The locker shows every skin from both the pass and the shop, marks what you own and equips your pick, which then appears on the player, the squad panel and the results screen.
 - Career totals (matches, wins, kills, best placement) are kept alongside the pass.
 - Progress is kept in a small first-party cookie so it survives a reload, with an in-memory fallback when cookies are blocked. Nothing leaves the browser.
 
 ## Features
 
 - 40 participants with per-bot drop timing, landmark-aware landing spots, loot runs, strafing, burst fire, healing, cover use, last-known-position tracking and storm rotations.
-- Team-aware AI: bots never shoot team mates, share targets through call-outs, revive downed allies and push when an enemy is reloading.
+- Team-aware AI: bots never shoot team mates, share targets through call-outs, break off to revive downed allies, bandage and drink shield potions between fights, and push when an enemy is reloading.
 - Battle bus crossing the island on a random route, with a minimap route line and free parachute steering.
 - Fourteen weapons (pistol, SMG, Uzi, assault rifle, burst rifle, marksman rifle, LMG, hand cannon, pump shotgun, tactical shotgun, sniper, minigun, rocket launcher, grenade launcher) in four rarity tiers that scale damage.
-- Loot on the floor, inside buildings and in golden chests, plus ammo piles, bandages, shield potions and medkits.
-- Nine named landmarks, roughly eighty buildings with interiors, shipping containers, 500+ trees, rocks, two lakes and connecting roads.
+- Loot on the floor, inside buildings and in golden chests, plus ammo piles, bandages, shield potions and medkits. Ground loot is taken with E, never by walking over it.
+- Eleven named landmarks, roughly 120 buildings with interiors, shipping containers, 850+ trees, rocks, three lakes and connecting roads on an 8000 x 8000 island.
 - Eight storm phases with increasing damage per second, a live countdown, an on-screen edge glow and a minimap circle.
 - Kill feed with knocked and eliminated states, damage numbers, hit flashes, muzzle flashes, explosions, screen shake, squad panel and a results screen that reports coins and XP earned.
 - Procedural audio for gunshots, hits, pickups, chests, the storm and the bus.
@@ -88,6 +89,7 @@ js/util.js        maths helpers
 
 ## Roadmap
 
+- Weapon wraps and emotes in the locker.
 - Throwables and a building system.
 - More island layouts and a seeded map picker.
 - Weapon skins and emotes in the locker.

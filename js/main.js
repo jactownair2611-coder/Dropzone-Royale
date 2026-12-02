@@ -3,7 +3,7 @@ import { Game, MODES, REVIVE_TIME } from './game.js';
 import { Renderer } from './render.js';
 import { Sfx } from './audio.js';
 import { RARITIES, weaponLabel, AMMO } from './weapons.js';
-import { profile, SKINS, PASS, TIER_XP, MAX_TIER } from './meta.js';
+import { profile, SKINS, SHOP_SKINS, PASS, TIER_XP, MAX_TIER } from './meta.js';
 
 const canvas = document.getElementById('game');
 const mini = document.getElementById('minimap');
@@ -14,7 +14,7 @@ const game = new Game(sfx);
 const el = (id) => document.getElementById(id);
 const ui = {
   hud: el('hud'), menu: el('menu'), end: el('endScreen'), pause: el('pauseScreen'),
-  pass: el('passScreen'),
+  pass: el('shopScreen'),
   stormLabel: el('stormLabel'), stormPill: el('stormPill'), aliveCount: el('aliveCount'),
   killfeed: el('killfeed'), shieldFill: el('shieldFill'), shieldText: el('shieldText'),
   healthFill: el('healthFill'), healthText: el('healthText'), stormTag: el('stormTag'),
@@ -34,7 +34,9 @@ const ui = {
   careerKills: el('careerKills'), careerBest: el('careerBest'),
   passTier: el('passTier'), passXpBig: el('passXpBig'), passCoins: el('passCoins'),
   passFill: el('passFill'), passTrack: el('passTrack'), locker: el('locker'),
-  modeRow: el('modeRow'),
+  modeRow: el('modeRow'), shopGrid: el('shopGrid'), shopTabs: el('shopTabs'),
+  shopTitle: el('shopTitle'), shopSub: el('shopSub'), shopMsg: el('shopMsg'),
+  panelShop: el('panelShop'), panelLocker: el('panelLocker'), panelPass: el('panelPass'),
 };
 
 const input = {
@@ -57,6 +59,7 @@ function refreshMeta() {
   const t = profile.tier();
   const prog = profile.tierProgress();
   ui.coinCount.textContent = String(profile.coins);
+  ui.passCoins.textContent = String(profile.coins);
   ui.tierNum.textContent = String(t + 1);
   ui.passPct.textContent = `${Math.round(prog.pct * 100)}%`;
   ui.menuPassFill.style.width = `${Math.round(((t + prog.pct) / MAX_TIER) * 100)}%`;
@@ -65,6 +68,25 @@ function refreshMeta() {
   ui.careerWins.textContent = String(profile.wins);
   ui.careerKills.textContent = String(profile.kills);
   ui.careerBest.textContent = profile.bestPlace >= 40 ? '-' : `#${profile.bestPlace}`;
+}
+
+function skinCard(s, mode) {
+  const owned = profile.ownSkin(s.id);
+  const equipped = profile.equipped === s.id;
+  const swatch = `<span class="shop-swatch"><i style="background:${s.shirt}"></i><i style="background:${s.pants}"></i><i style="background:${s.hatColor}"></i></span>`;
+  if (mode === 'shop') {
+    const act = equipped ? 'Equipped' : owned ? 'Equip' : 'Buy';
+    const price = s.price ? `<span class="price"><span class="coin" aria-hidden="true"></span>${s.price}</span>` : '<span class="price">pass</span>';
+    return `<div class="shop-item ${equipped ? 'equipped' : ''} ${owned ? 'owned' : ''}" data-skin="${s.id}">
+      ${swatch}<span class="shop-name">${s.name}</span>
+      <span class="shop-foot">${price}<button class="act" data-act="${equipped ? 'equipped' : owned ? 'equip' : 'buy'}" ${equipped || (!owned && profile.coins < (s.price || 0)) ? 'disabled' : ''}>${act}</button></span>
+    </div>`;
+  }
+  return `<button class="skin-card ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'}" data-skin="${s.id}">
+    <span class="skin-swatch"><i style="background:${s.shirt}"></i><i style="background:${s.pants}"></i><i style="background:${s.hatColor}"></i></span>
+    <span>${s.name}</span>
+    <small>${owned ? (equipped ? 'equipped' : 'tap to equip') : s.price ? `shop ${s.price}` : `tier ${s.tier}`}</small>
+  </button>`;
 }
 
 function renderPass() {
@@ -81,31 +103,90 @@ function renderPass() {
       <b>Tier ${r.tier}</b><span>${r.label}</span><em>${done ? 'claimed' : 'locked'}</em>
     </div>`;
   }).join('');
-  ui.locker.innerHTML = SKINS.map((s) => {
-    const owned = profile.ownSkin(s.id);
-    const equipped = profile.equipped === s.id;
-    return `<button class="skin-card ${equipped ? 'equipped' : ''} ${owned ? '' : 'locked'}" data-skin="${s.id}">
-      <span class="skin-swatch"><i style="background:${s.shirt}"></i><i style="background:${s.pants}"></i><i style="background:${s.hatColor}"></i></span>
-      <span>${s.name}</span>
-      <small>${owned ? (equipped ? 'equipped' : 'tap to equip') : `tier ${s.tier}`}</small>
-    </button>`;
-  }).join('');
 }
 
-function showPass() {
-  renderPass();
+function renderShop() {
+  ui.passCoins.textContent = String(profile.coins);
+  ui.shopGrid.innerHTML = SHOP_SKINS.map((s) => skinCard(s, 'shop')).join('');
+}
+
+function renderLocker() {
+  ui.passCoins.textContent = String(profile.coins);
+  ui.locker.innerHTML = SKINS.map((s) => skinCard(s, 'locker')).join('');
+}
+
+function setTab(tab) {
+  for (const t of ui.shopTabs.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.tab === tab);
+  ui.panelShop.classList.toggle('hidden', tab !== 'shop');
+  ui.panelLocker.classList.toggle('hidden', tab !== 'locker');
+  ui.panelPass.classList.toggle('hidden', tab !== 'pass');
+  ui.shopTitle.textContent = tab === 'shop' ? 'Shop' : tab === 'locker' ? 'Locker' : 'Battle Pass';
+  ui.shopSub.textContent = tab === 'shop' ? 'Spend coins on outfits'
+    : tab === 'locker' ? 'Equip anything you own from the shop or the pass'
+      : 'Earn xp in matches to climb 30 tiers';
+  if (tab === 'shop') renderShop();
+  if (tab === 'locker') renderLocker();
+  if (tab === 'pass') renderPass();
+}
+
+function openCustomize(tab) {
+  ui.shopMsg.textContent = '';
+  ui.shopMsg.classList.remove('warn');
+  setTab(tab);
   ui.pass.classList.remove('hidden');
 }
+function showPass() { openCustomize('pass'); }
+function showShop() { openCustomize('shop'); }
+function showLocker() { openCustomize('locker'); }
 
-ui.passTrack.addEventListener('click', () => {});
+function shopMessage(text, warn = false) {
+  ui.shopMsg.textContent = text;
+  ui.shopMsg.classList.toggle('warn', warn);
+}
+
+ui.shopTabs.addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (tab) setTab(tab.dataset.tab);
+});
+
+ui.shopGrid.addEventListener('click', (e) => {
+  const card = e.target.closest('[data-skin]');
+  if (!card) return;
+  const id = card.dataset.skin;
+  const skin = SKINS.find((s) => s.id === id);
+  if (!profile.ownSkin(id)) {
+    const res = profile.buySkin(id);
+    if (!res.ok) {
+      if (res.reason === 'coins') shopMessage(`Need ${res.missing} more coins`, true);
+      return;
+    }
+    profile.equip(id);
+    refreshMeta();
+    setTab('shop');
+    renderShop();
+    shopMessage(`${skin.name} bought and equipped`);
+    return;
+  }
+  profile.equip(id);
+  refreshMeta();
+  setTab('shop');
+  renderShop();
+  shopMessage(`${skin.name} equipped`);
+});
+
 ui.locker.addEventListener('click', (e) => {
   const card = e.target.closest('[data-skin]');
   if (!card) return;
   const id = card.dataset.skin;
-  if (!profile.ownSkin(id)) { game.toast(`Unlocks at tier ${SKINS.find((s) => s.id === id).tier}`); return; }
+  const skin = SKINS.find((s) => s.id === id);
+  if (!profile.ownSkin(id)) {
+    shopMessage(skin.price ? `${skin.name} is ${skin.price} coins in the shop` : `${skin.name} unlocks at tier ${skin.tier}`, true);
+    return;
+  }
   profile.equip(id);
-  renderPass();
+  renderLocker();
   refreshMeta();
+  shopMessage(`${skin.name} equipped`);
 });
 
 // ---------------------------------------------------------------- match flow
@@ -201,6 +282,10 @@ window.addEventListener('keydown', (e) => {
   if (k === 'j') p.startHeal('potion', game);
   if (k === 'k') p.startHeal('medkit', game);
   if (k === 'e') {
+    if (!p.downed && !downedAllyNear()) {
+      const label = game.playerPickup();
+      if (label) { game.toast(label); return; }
+    }
     const c = game.nearestChest(p.x, p.y, 56);
     if (c) game.openChest(c, p);
   }
@@ -404,12 +489,19 @@ function updateHud() {
   ui.dropHint.classList.toggle('hidden', !(p.state === 'bus' && phase === 'playing'));
   const chest = p.alive && !p.downed ? game.nearestChest(p.x, p.y, 56) : null;
   const revTarget = p.alive && !p.downed ? downedAllyNear() : null;
-  ui.prompt.classList.toggle('hidden', !chest && !revTarget);
+  const loot = p.alive && !p.downed && !revTarget ? game.nearestItem(p.x, p.y, 58) : null;
+  ui.prompt.classList.toggle('hidden', !chest && !revTarget && !loot);
   if (revTarget) {
     ui.promptText.textContent = `Hold to revive ${revTarget.name}`;
     ui.promptFill.style.width = `${clamp(p.reviveT / REVIVE_TIME, 0, 1) * 100}%`;
+  } else if (loot) {
+    const name = loot.kind === 'weapon' ? weaponLabel(loot.weap)
+      : loot.kind === 'ammo' ? `+${loot.amount} ${AMMO[loot.ammo].name}`
+        : loot.heal === 'potion' ? 'Shield potion' : loot.heal === 'medkit' ? 'Medkit' : 'Bandages';
+    ui.promptText.textContent = `E · take ${name}`;
+    ui.promptFill.style.width = '0%';
   } else if (chest) {
-    ui.promptText.textContent = 'Open chest';
+    ui.promptText.textContent = 'E · open chest';
     ui.promptFill.style.width = '0%';
   }
 
@@ -504,6 +596,8 @@ el('playBtn').addEventListener('click', startMatch);
 el('howBtn').addEventListener('click', () => el('howCard').classList.toggle('hidden'));
 el('howClose').addEventListener('click', () => el('howCard').classList.add('hidden'));
 el('passBtn').addEventListener('click', showPass);
+el('shopBtn').addEventListener('click', showShop);
+el('lockerBtn').addEventListener('click', showLocker);
 el('passClose').addEventListener('click', () => ui.pass.classList.add('hidden'));
 el('againBtn').addEventListener('click', startMatch);
 el('endMenuBtn').addEventListener('click', toMenu);
@@ -569,11 +663,11 @@ window.render_game_to_text = () => JSON.stringify({
 import('./world.js').then(({ World }) => {
   game.world = new World(12345);
   renderer.buildWorld(game.world);
-  game.player = { x: 3000, y: 3000, aim: 0, state: 'menu', alive: false, weapons: [null, null], hp: 100, shield: 0, heals: {}, name: 'You', team: 0, downed: false };
+  game.player = { x: 4000, y: 4000, aim: 0, state: 'menu', alive: false, weapons: [null, null], hp: 100, shield: 0, heals: {}, name: 'You', team: 0, downed: false };
   game.actors = [];
-  game.cam.x = 3000;
-  game.cam.y = 3000;
-  game.storm = { cx: 3000, cy: 3000, radius: 4400, state: 'wait', timer: 30, dps: 1 };
+  game.cam.x = 4000;
+  game.cam.y = 4000;
+  game.storm = { cx: 4000, cy: 4000, radius: 5200, state: 'wait', timer: 30, dps: 1 };
   refreshMeta();
   requestAnimationFrame(frame);
 });

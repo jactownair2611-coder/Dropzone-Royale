@@ -12,6 +12,13 @@ export const SKINS = [
   { id: 'ember', name: 'Ember Chief', tier: 20, shirt: '#ff9f43', pants: '#2b2d42', skin: '#6f4a2f', hair: '#1c1c28', hat: 'helmet', hatColor: '#ff7a3d' },
   { id: 'gold', name: 'Gold Standard', tier: 25, shirt: '#ffd23f', pants: '#4a3d6b', skin: '#e8b083', hair: '#2b1d16', hat: 'cap', hatColor: '#fff8e8' },
   { id: 'shadow', name: 'Shadow Ops', tier: 30, shirt: '#3b3550', pants: '#241b3a', skin: '#c98d5c', hair: '#1c1c28', hat: 'helmet', hatColor: '#2a2233' },
+  { id: 'pixel', name: 'Pixel Pal', price: 300, shirt: '#7cf5a0', pants: '#2a3f2f', skin: '#c98d5c', hair: '#1c1c28', hat: 'cap', hatColor: '#f7f7f7' },
+  { id: 'dune', name: 'Desert Dune', price: 450, shirt: '#d9a15b', pants: '#6b4f2a', skin: '#9c6b43', hair: '#2b1d16', hat: 'cap', hatColor: '#f2e3c2' },
+  { id: 'neon', name: 'Neon Racer', price: 650, shirt: '#ff2e88', pants: '#1b1030', skin: '#f2d0b0', hair: '#f7f7f7', hat: 'none', hatColor: '#ff2e88' },
+  { id: 'arctic', name: 'Arctic Wolf', price: 850, shirt: '#dff3ff', pants: '#4b6a8a', skin: '#e8b083', hair: '#d9f6ff', hat: 'beanie', hatColor: '#2f4f6f' },
+  { id: 'hazmat', name: 'Hazmat', price: 1000, shirt: '#e8ff5b', pants: '#3b3b2a', skin: '#f7c79a', hair: '#2b1d16', hat: 'helmet', hatColor: '#b8c62a' },
+  { id: 'crimson', name: 'Crimson Guard', price: 1250, shirt: '#d7263d', pants: '#2b1d16', skin: '#c98d5c', hair: '#1c1c28', hat: 'helmet', hatColor: '#7a1420' },
+  { id: 'midnight', name: 'Midnight Op', price: 1500, shirt: '#1f2740', pants: '#0f1526', skin: '#9c6b43', hair: '#1c1c28', hat: 'helmet', hatColor: '#3b4a7a' },
 ];
 
 export const TIER_XP = 900;
@@ -31,6 +38,9 @@ const TIER_REWARDS = (() => {
 })();
 
 export const PASS = TIER_REWARDS;
+
+export const SHOP_SKINS = SKINS.filter((s) => (s.price || 0) > 0);
+export const SKIN_COUNT = SKINS.length;
 
 const SAVE_KEY = 'dropzone-royale-profile-v1';
 
@@ -103,6 +113,16 @@ export const profile = {
     this.equipped = id;
     this.save();
     return true;
+  },
+  buySkin(id) {
+    const skin = SKINS.find((s) => s.id === id);
+    if (!skin || !skin.price) return { ok: false, reason: 'not-for-sale' };
+    if (this.ownSkin(id)) return { ok: false, reason: 'owned' };
+    if (this.coins < skin.price) return { ok: false, reason: 'coins', missing: skin.price - this.coins };
+    this.coins -= skin.price;
+    this.ownedSkins.push(id);
+    this.save();
+    return { ok: true, spent: skin.price };
   },
   grantUpToTier(tier) {
     const gained = { coins: 0, skins: [], titles: [] };

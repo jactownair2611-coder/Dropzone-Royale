@@ -28,7 +28,7 @@ export class Renderer {
       this.canvas.width = Math.round(w * dpr);
       this.canvas.height = Math.round(h * dpr);
     }
-    this.zoom = clamp(Math.min(w / 1650, h / 980), 0.42, 1.1);
+    this.zoom = clamp(Math.min(w / 1420, h / 845), 0.5, 1.35);
   }
 
   buildWorld(world) {
@@ -463,7 +463,7 @@ export class Renderer {
       const p = game.player;
       const ox = p.x, oy = p.y, ostate = p.state, oaim = p.aim;
       p.x = game.bus.x;
-      p.y = game.bus.y - 6;
+      p.y = game.bus.y - 12;
       p.state = 'busRide';
       p.aim = game.bus.angle + Math.PI;
       this.drawActor(ctx, p, game);
@@ -491,6 +491,7 @@ export class Renderer {
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.angle);
+    ctx.scale(1.55, 1.55);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     this.roundRect(ctx, -62, -22, 130, 54, 14);
     ctx.fill();

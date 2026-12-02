@@ -61,7 +61,7 @@
   <div class="crosshair" id="crosshair"></div>
 
   <div class="hintbar" id="hintbar">
-    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E loot</span><span>1/2 swap</span><span>Hold E revive</span><span>Esc pause</span>
+    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>1/2 swap</span><span>Hold E revive</span><span>Esc pause</span>
   </div>
 
   <div class="debug" id="debug">FPS:60</div>
@@ -107,7 +107,7 @@
       <div class="menu-stats">
         <div><b id="menuBots">39</b><span>rivals</span></div>
         <div><b>14</b><span>weapons</span></div>
-        <div><b>9</b><span>landmarks</span></div>
+        <div><b>11</b><span>landmarks</span></div>
         <div><b>30</b><span>pass tiers</span></div>
       </div>
     </div>
@@ -123,6 +123,10 @@
         <i class="track"><span id="menuPassFill"></span></i>
         <div class="pass-mini-xp"><span id="passXp">0 / 900 xp</span></div>
         <button id="passBtn" class="ghost small">Battle pass</button>
+        <div class="side-btns">
+          <button id="shopBtn" class="ghost small">Shop</button>
+          <button id="lockerBtn" class="ghost small">Locker</button>
+        </div>
       </div>
       <div class="career">
         <div><b id="careerMatches">0</b><span>matches</span></div>
@@ -137,7 +141,7 @@
     <h2>How to play</h2>
     <ul>
       <li><b>Drop</b> — the battle bus crosses the island. Press <b>Space</b> to jump, steer with <b>WASD</b>.</li>
-      <li><b>Loot</b> — walk over weapons and ammo, press <b>E</b> on chests. Rarer colors hit harder.</li>
+      <li><b>Loot</b> — press <b>E</b> next to a weapon, ammo or heal to take it, and <b>E</b> on chests. Nothing is picked up by walking over it.</li>
       <li><b>Fight</b> — mouse aim, click to shoot, <b>R</b> reload, <b>1</b>/<b>2</b> swap guns.</li>
       <li><b>Revive</b> — in Duo and Squad, going down leaves you crawling. Hold <b>E</b> near a downed ally for 3.6 s.</li>
       <li><b>Survive</b> — heal with <b>H</b>, <b>J</b>, <b>K</b>. Stay inside the storm circle.</li>
@@ -148,22 +152,35 @@
   <div class="menu-foot">Original browser battle royale, not affiliated with any other game.</div>
 </div>
 
-<div id="passScreen" class="screen hidden">
+<div id="shopScreen" class="screen hidden">
   <div class="pass-card">
     <header class="pass-head">
       <div>
-        <h2>Battle Pass</h2>
-        <p>Tier <b id="passTier">1</b> · <span id="passXpBig">0 / 900 xp</span></p>
+        <h2 id="shopTitle">Shop</h2>
+        <p id="shopSub">Spend coins on outfits</p>
       </div>
       <div class="pass-head-right">
         <span class="coin" aria-hidden="true"></span><b id="passCoins">0</b>
         <button id="passClose" class="ghost small">Close</button>
       </div>
     </header>
-    <div class="pass-bar"><span id="passFill"></span></div>
-    <div class="pass-track" id="passTrack"></div>
-    <h3 class="locker-title">Locker</h3>
-    <div class="locker" id="locker"></div>
+    <div class="tab-row" id="shopTabs">
+      <button class="tab active" data-tab="shop">Shop</button>
+      <button class="tab" data-tab="locker">Locker</button>
+      <button class="tab" data-tab="pass">Battle pass</button>
+    </div>
+    <p class="shop-msg" id="shopMsg"></p>
+    <div id="panelShop">
+      <div class="shop-grid" id="shopGrid"></div>
+    </div>
+    <div id="panelLocker" class="hidden">
+      <div class="locker" id="locker"></div>
+    </div>
+    <div id="panelPass" class="hidden">
+      <p class="pass-line">Tier <b id="passTier">1</b> · <span id="passXpBig">0 / 900 xp</span></p>
+      <div class="pass-bar"><span id="passFill"></span></div>
+      <div class="pass-track" id="passTrack"></div>
+    </div>
   </div>
 </div>
 

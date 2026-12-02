@@ -7,14 +7,14 @@ import { updateBot } from './bots.js';
 import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel } from './weapons.js';
 
 const STORM_PHASES = [
-  { wait: 42, shrink: 26, radius: 2600, dps: 1 },
-  { wait: 28, shrink: 22, radius: 1850, dps: 2 },
-  { wait: 24, shrink: 18, radius: 1250, dps: 4 },
-  { wait: 20, shrink: 16, radius: 820, dps: 6 },
-  { wait: 18, shrink: 14, radius: 500, dps: 9 },
-  { wait: 16, shrink: 12, radius: 270, dps: 12 },
-  { wait: 14, shrink: 10, radius: 120, dps: 16 },
-  { wait: 12, shrink: 10, radius: 45, dps: 20 },
+  { wait: 48, shrink: 30, radius: 3450, dps: 1 },
+  { wait: 30, shrink: 24, radius: 2450, dps: 2 },
+  { wait: 26, shrink: 20, radius: 1650, dps: 4 },
+  { wait: 22, shrink: 16, radius: 1080, dps: 6 },
+  { wait: 18, shrink: 14, radius: 660, dps: 9 },
+  { wait: 16, shrink: 12, radius: 360, dps: 12 },
+  { wait: 14, shrink: 10, radius: 160, dps: 16 },
+  { wait: 12, shrink: 10, radius: 60, dps: 20 },
 ];
 
 export const MODES = {
@@ -56,7 +56,7 @@ export class Game {
     this.cam = { x: 0, y: 0, shake: 0, zoom: 1 };
     this.crosshairPulse = 0;
     this.bus = { x: 0, y: 0, angle: 0, t: 0, dur: 55, path: null };
-    this.storm = { cx: 3000, cy: 3000, radius: 3400, phase: -1, state: 'wait', timer: 42, dps: 1, tx: 3000, ty: 3000, r0: 3400 };
+    this.storm = { cx: 4000, cy: 4000, radius: 4520, phase: -1, state: 'wait', timer: 48, dps: 1, tx: 4000, ty: 4000, r0: 4520 };
     this.zoneTicks = 0;
     this.toastT = 0;
     this.toastText = '';
@@ -102,7 +102,7 @@ export class Game {
     this.bus.path = path;
     this.bus.angle = path.angle;
     this.bus.t = 0;
-    this.bus.dur = 55;
+    this.bus.dur = 68;
     this.bus.x = path.sx;
     this.bus.y = path.sy;
 
@@ -135,7 +135,7 @@ export class Game {
       const jx = path.sx + (path.ex - path.sx) * (jt / this.bus.dur);
       const jy = path.sy + (path.ey - path.sy) * (jt / this.bus.dur);
       // Most bots drop into a landmark; the rest scatter so the map still feels open.
-      if (Math.random() < 0.45) {
+      if (Math.random() < 0.55) {
         let poi = this.world.pois[0], bestD = Infinity;
         for (const q of this.world.pois) {
           const d = dist(jx, jy, q.x, q.y);
@@ -151,6 +151,7 @@ export class Game {
         b.landX = clamp(this.player.landX || b.landX, 300, S - 300);
         b.landY = clamp(this.player.landY || b.landY, 300, S - 300);
       }
+      b.heals = { bandage: 1, potion: 1, medkit: 0 };
       b.thinkT = rand(0.5);
       b.strafeDir = Math.random() < 0.5 ? 1 : -1;
       b.goalT = rand(4);
@@ -164,8 +165,8 @@ export class Game {
     this.teams = teamCount;
 
     this.storm = {
-      cx: S / 2, cy: S / 2, radius: 3400, phase: -1, state: 'wait',
-      timer: STORM_PHASES[0].wait, dps: 1, tx: S / 2, ty: S / 2, r0: 3400,
+      cx: S / 2, cy: S / 2, radius: S * 0.565, phase: -1, state: 'wait',
+      timer: STORM_PHASES[0].wait, dps: 1, tx: S / 2, ty: S / 2, r0: S * 0.565,
     };
     this.cam.x = this.bus.x;
     this.cam.y = this.bus.y;
@@ -180,12 +181,12 @@ export class Game {
       const rarity = rollRarity(0, spot.indoor ? 0.06 : 0);
       if (r < 0.6) {
         this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), rarity), bob: rand(TAU) });
-      } else if (r < 0.84) {
+      } else if (r < 0.82) {
         const type = pick(['light', 'light', 'heavy', 'heavy', 'shells']);
         const amount = type === 'shells' ? randInt(8, 16) : type === 'heavy' ? randInt(24, 42) : randInt(26, 46);
         this.items.push({ kind: 'ammo', x: spot.x, y: spot.y, ammo: type, amount, bob: rand(TAU) });
-      } else if (r < 0.94) {
-        this.items.push({ kind: 'heal', x: spot.x, y: spot.y, heal: pick(['bandage', 'bandage', 'potion', 'medkit']), bob: rand(TAU) });
+      } else if (r < 0.96) {
+        this.items.push({ kind: 'heal', x: spot.x, y: spot.y, heal: pick(['bandage', 'bandage', 'potion', 'potion', 'medkit']), bob: rand(TAU) });
       } else {
         this.items.push({ kind: 'weapon', x: spot.x, y: spot.y, weap: makeWeapon(weightedWeapon(), 3), bob: rand(TAU) });
       }
@@ -472,6 +473,7 @@ export class Game {
   }
 
   pickupFor(a) {
+    if (a.isBot === false) return;
     if (a.state !== 'ground' || !a.alive || a.downed) return;
     for (const it of this.items) {
       if (it.taken) continue;
@@ -503,6 +505,53 @@ export class Game {
         }
       }
     }
+  }
+
+  nearestItem(x, y, maxD) {
+    let best = null, bestD = maxD * maxD;
+    for (const it of this.items) {
+      if (it.taken) continue;
+      const d2 = (it.x - x) ** 2 + (it.y - y) ** 2;
+      if (d2 < bestD) { bestD = d2; best = it; }
+    }
+    return best;
+  }
+
+  // Press E to take one item. Returns a short label for the toast, or null.
+  playerPickup() {
+    const p = this.player;
+    if (!p.alive || p.downed || p.state !== 'ground') return null;
+    const it = this.nearestItem(p.x, p.y, 58);
+    if (!it) return null;
+    if (it.kind === 'weapon') {
+      const empty = p.weapons.indexOf(null);
+      if (empty >= 0) {
+        p.weapons[empty] = it.weap;
+        p.slot = empty;
+      } else {
+        const dropped = p.weapons[p.slot];
+        if (dropped) this.items.push({ kind: 'weapon', x: p.x + rand(30, -30), y: p.y + rand(30, -30), weap: dropped, bob: rand(TAU) });
+        p.weapons[p.slot] = it.weap;
+      }
+      p.giveAmmo(it.weap.def.ammo, it.weap.def.mag * 2);
+      it.taken = true;
+      this.sfx.pickup(it.weap.rarity);
+      return weaponLabel(it.weap);
+    }
+    if (it.kind === 'ammo') {
+      p.giveAmmo(it.ammo, it.amount);
+      it.taken = true;
+      this.sfx.pickup(0);
+      return `+${it.amount} ${AMMO[it.ammo].name}`;
+    }
+    if (it.kind === 'heal') {
+      if ((p.heals[it.heal] || 0) >= 5) return null;
+      p.heals[it.heal] = (p.heals[it.heal] || 0) + 1;
+      it.taken = true;
+      this.sfx.pickup(1);
+      return it.heal === 'potion' ? 'Shield potion' : it.heal === 'medkit' ? 'Medkit' : 'Bandages';
+    }
+    return null;
   }
 
   nearestChest(x, y, maxD) {

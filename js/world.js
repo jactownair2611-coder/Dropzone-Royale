@@ -1,20 +1,22 @@
 import { mulberry32, pick, TAU } from './util.js';
 
-export const WORLD_SIZE = 6000;
+export const WORLD_SIZE = 8000;
 
 const HOUSE_COLORS = ['#e9d8a6', '#f2c6a0', '#cfe3c0', '#efc9d2', '#cfe0f2', '#f4e3b2'];
 const ROOF_COLORS = ['#c9563f', '#3f7fc9', '#5d9e58', '#a05fb8', '#d99a3a', '#4a8f8b'];
 
 export const TOWNS = [
-  { name: 'Sunny Springs', x: 1380, y: 1420, n: 11, spread: 420 },
-  { name: 'Brick Bay', x: 4520, y: 1360, n: 10, spread: 400 },
-  { name: 'Pine Point', x: 1360, y: 4540, n: 10, spread: 400 },
-  { name: 'Dusty Depot', x: 4520, y: 4600, n: 11, spread: 420 },
-  { name: 'Mid Town', x: 3000, y: 3000, n: 13, spread: 380 },
-  { name: 'Harbor', x: 5150, y: 3020, n: 8, spread: 320 },
-  { name: 'Quarry', x: 980, y: 3050, n: 8, spread: 340 },
-  { name: 'Airfield', x: 2860, y: 5150, n: 9, spread: 360 },
-  { name: 'Orchard', x: 3620, y: 2050, n: 7, spread: 300 },
+  { name: 'Sunny Springs', x: 1840, y: 1893, n: 11, spread: 560 },
+  { name: 'Brick Bay', x: 6027, y: 1813, n: 10, spread: 530 },
+  { name: 'Pine Point', x: 1813, y: 6053, n: 10, spread: 530 },
+  { name: 'Dusty Depot', x: 6027, y: 6133, n: 11, spread: 560 },
+  { name: 'Mid Town', x: 4000, y: 4000, n: 13, spread: 500 },
+  { name: 'Harbor', x: 6867, y: 4027, n: 8, spread: 430 },
+  { name: 'Quarry', x: 1307, y: 4067, n: 8, spread: 450 },
+  { name: 'Airfield', x: 3813, y: 6867, n: 9, spread: 480 },
+  { name: 'Orchard', x: 4827, y: 2733, n: 7, spread: 400 },
+  { name: 'Cedar Camp', x: 2230, y: 3040, n: 8, spread: 430 },
+  { name: 'Salt Flats', x: 5700, y: 5330, n: 7, spread: 460 },
 ];
 
 export class World {
@@ -32,22 +34,25 @@ export class World {
     this.chestSpots = [];
     this.pois = [];
     this.lakes = [
-      { x: 4700, y: 900, r: 520 },
-      { x: 850, y: 5250, r: 250 },
+      { x: 6267, y: 1200, r: 690 },
+      { x: 1133, y: 7000, r: 333 },
+      { x: 2450, y: 6600, r: 210 },
     ];
     this.lake = this.lakes[0];
     this.roads = [
-      { x: 0, y: 2880, w: this.size, h: 240 },
-      { x: 2880, y: 0, w: 240, h: this.size },
-      { x: 400, y: 1150, w: 1300, h: 150 },
-      { x: 2200, y: 1150, w: 2000, h: 150 },
-      { x: 400, y: 4350, w: 1300, h: 150 },
-      { x: 2200, y: 4350, w: 1900, h: 150 },
-      { x: 1150, y: 1500, w: 150, h: 2300 },
-      { x: 4400, y: 1500, w: 150, h: 2200 },
-      { x: 2200, y: 5050, w: 1500, h: 190 },
-      { x: 5000, y: 2200, w: 150, h: 800 },
-      { x: 4050, y: 1900, w: 150, h: 1000 },
+      { x: 0, y: 3840, w: this.size, h: 320 },
+      { x: 3840, y: 0, w: 320, h: this.size },
+      { x: 533, y: 1533, w: 1733, h: 200 },
+      { x: 2933, y: 1533, w: 2667, h: 200 },
+      { x: 533, y: 5800, w: 1733, h: 200 },
+      { x: 2933, y: 5800, w: 2533, h: 200 },
+      { x: 1533, y: 2000, w: 200, h: 3067 },
+      { x: 5867, y: 2000, w: 200, h: 2933 },
+      { x: 2933, y: 6733, w: 2000, h: 253 },
+      { x: 6667, y: 2933, w: 200, h: 1067 },
+      { x: 5400, y: 2533, w: 200, h: 1333 },
+      { x: 2000, y: 2200, w: 200, h: 1200 },
+      { x: 4700, y: 4700, w: 1400, h: 200 },
     ];
     this.grid = { walls: new Map(), crates: new Map(), trees: new Map(), rocks: new Map() };
     this.cell = 200;
@@ -161,7 +166,7 @@ export class World {
     }
 
     // Lone farmhouses and roadside stops between towns.
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 34; i++) {
       let tries = 0;
       while (tries++ < 60) {
         const bx = this.rr(320, this.size - 320);
@@ -175,7 +180,7 @@ export class World {
     }
 
     // Shipping containers around the depot and the harbor.
-    for (const hub of [{ x: 4520, y: 4600, n: 20, s: 460 }, { x: 5150, y: 3020, n: 14, s: 340 }]) {
+    for (const hub of [{ x: 6027, y: 6133, n: 26, s: 600 }, { x: 6867, y: 4027, n: 18, s: 450 }]) {
       for (let i = 0; i < hub.n; i++) {
         const x = hub.x + this.rr(-hub.s, hub.s);
         const z = hub.y + this.rr(-hub.s, hub.s);
@@ -191,7 +196,7 @@ export class World {
       }
     }
 
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < 900; i++) {
       const x = this.rr(110, this.size - 110);
       const y = this.rr(110, this.size - 110);
       if (this.nearLake(x, y, 70)) continue;
@@ -199,14 +204,14 @@ export class World {
       if (this.overlapsRoad(x - 34, y - 34, 68, 68)) continue;
       this.trees.push({ x, y, r: this.rr(20, 32), tone: this.rng() });
     }
-    for (let i = 0; i < 280; i++) {
+    for (let i = 0; i < 480; i++) {
       const x = this.rr(70, this.size - 70);
       const y = this.rr(70, this.size - 70);
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
       if (this.nearLake(x, y, 40)) continue;
       this.bushes.push({ x, y, r: this.rr(14, 26), tone: this.rng() });
     }
-    for (let i = 0; i < 170; i++) {
+    for (let i = 0; i < 300; i++) {
       const x = this.rr(90, this.size - 90);
       const y = this.rr(90, this.size - 90);
       if (this.overlapsBuilding(x - 34, y - 34, 68, 68)) continue;
@@ -215,7 +220,7 @@ export class World {
       this.rocks.push({ x, y, r: this.rr(14, 28), tone: this.rng() });
     }
 
-    for (let i = 0; i < 430; i++) {
+    for (let i = 0; i < 700; i++) {
       const x = this.rr(220, this.size - 220);
       const y = this.rr(220, this.size - 220);
       if (this.overlapsBuilding(x - 24, y - 24, 48, 48)) continue;
@@ -224,8 +229,8 @@ export class World {
     }
 
     // Dense tree line around the island edge.
-    for (let i = 0; i < 220; i++) {
-      const t = i / 220;
+    for (let i = 0; i < 300; i++) {
+      const t = i / 300;
       const side = i % 4;
       const pad = this.rr(24, 130);
       const along = t * this.size;

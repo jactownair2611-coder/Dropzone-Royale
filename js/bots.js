@@ -56,12 +56,19 @@ export function updateBot(bot, game, dt) {
   // --- Revive a downed teammate (highest priority when safe).
   const downedMate = nearestDownedMate(bot, game);
   if (downedMate) {
-    const threat = findVisibleEnemy(bot, game, 380);
-    const wantRevive = !threat || bot.hp > 55 || dist(bot.x, bot.y, downedMate.x, downedMate.y) < 70;
+    const threat = findVisibleEnemy(bot, game, 420);
+    const mateD = dist(bot.x, bot.y, downedMate.x, downedMate.y);
+    const underFire = threat && threat.d < 300;
+    const wantRevive = mateD < 70 ? !underFire : (!threat && bot.hp > 35);
     if (wantRevive) {
       const d = dist(bot.x, bot.y, downedMate.x, downedMate.y);
       if (d > 44) {
-        moveTo(bot, game, downedMate.x, downedMate.y, dt, 1);
+        moveTo(bot, game, downedMate.x, downedMate.y, dt, 1.18);
+        const sp = (bot.speedNow || bot.speed) * 1.18;
+        bot.vx = Math.cos(bot.moveAngle) * sp;
+        bot.vy = Math.sin(bot.moveAngle) * sp;
+        applyMove(bot, game, dt);
+        separate(bot, game, dt);
       } else {
         bot.vx = 0; bot.vy = 0;
         bot.aim = angleTo(bot.x, bot.y, downedMate.x, downedMate.y);
@@ -109,9 +116,9 @@ export function updateBot(bot, game, dt) {
       const item = nearestWeaponItem(bot, game, weaponValue(bot));
       if (item) { bot.lootGoal = item; bot.goalT = 0; }
     }
-    if (!bot.target && bot.hp < 65 && !bot.healT) {
-      const heal = pickHeal(bot);
-      if (heal) { bot.startHeal(heal, game); }
+    if (!bot.target && !bot.healT && !bot.reviving) {
+      const heal = pickHeal(bot, game);
+      if (heal) bot.startHeal(heal, game);
     }
   }
   if (bot.reactT > 0) bot.reactT -= dt;
@@ -141,7 +148,7 @@ export function updateBot(bot, game, dt) {
       const retreat = angleTo(tgt.x, tgt.y, bot.x, bot.y);
       bot.moveAngle = retreat;
       moving = true;
-      const heal = pickHeal(bot);
+      const heal = pickHeal(bot, game);
       if (heal && !vis) bot.startHeal(heal, game);
     } else if (!vis && bot.lastSeen) {
       moveTo(bot, game, bot.lastSeen.x, bot.lastSeen.y, dt, 1);
@@ -236,10 +243,12 @@ function shareTarget(bot, game, target) {
   }
 }
 
-function pickHeal(bot) {
-  if (bot.heals.medkit > 0 && bot.hp < 55) return 'medkit';
-  if (bot.heals.potion > 0 && bot.shield < 40) return 'potion';
-  if (bot.heals.bandage > 0 && bot.hp < 82) return 'bandage';
+function pickHeal(bot, game) {
+  const safe = !bot.target || (bot.lastSeen && dist(bot.x, bot.y, bot.lastSeen.x, bot.lastSeen.y) > 520);
+  if (bot.heals.medkit > 0 && bot.hp < 60) return 'medkit';
+  if (bot.heals.potion > 0 && bot.shield < 78) return 'potion';
+  if (bot.heals.bandage > 0 && bot.hp < 86) return 'bandage';
+  if (bot.heals.potion > 0 && bot.shield < 100 && bot.hp > 70 && safe) return 'potion';
   return null;
 }
 
@@ -335,9 +344,11 @@ function decideGoal(bot, game) {
     return;
   }
 
-  // Hunt the closest enemy once the early loot phase is over.
-  if (game.time > 35 && bot.weapon) {
-    const prey = nearestEnemyAny(bot, game, 1050);
+  // Hunt the closest enemy once the early loot phase is over. In a small
+  // final circle bots sweep the whole zone so matches cannot stall.
+  const shrinking = game.storm.radius < 700;
+  if ((game.time > 35 || shrinking) && bot.weapon) {
+    const prey = nearestEnemyAny(bot, game, shrinking ? 3200 : 1050);
     if (prey) {
       bot.goal = { x: prey.x + rand(90, -90), y: prey.y + rand(90, -90) };
       bot.goalT = rand(2.4, 4.5);
@@ -368,7 +379,7 @@ function nearestChestForBot(bot, game) {
 
 function nearestWeaponItem(bot, game, curValue) {
   let best = null, bestScore = -Infinity;
-  const wantHeal = bot.hp < 70 || bot.heals.bandage + bot.heals.potion + bot.heals.medkit < 2;
+  const wantHeal = bot.hp < 85 || bot.shield < 60 || bot.heals.bandage + bot.heals.potion + bot.heals.medkit < 3;
   for (const it of game.items) {
     if (it.taken) continue;
     const d = dist(bot.x, bot.y, it.x, it.y);
