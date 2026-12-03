@@ -574,8 +574,12 @@ export class Renderer {
 
     this.drawItems(ctx, game, view);
     this.drawSolids(ctx, game, view);
+    this.drawBuilds(ctx, game, view);
     this.drawCars(ctx, game, view);
     this.drawActors(ctx, game, view);
+    if (game.player && game.player.buildMode && mouse) {
+      this.drawBuildGhost(ctx, game, sx + (mouse.x - w / 2) / zoom, sy + (mouse.y - h / 2) / zoom);
+    }
     this.drawBullets(ctx, game);
     this.drawParticles(ctx, game);
     this.drawDamage(ctx, game);
@@ -583,6 +587,54 @@ export class Renderer {
     ctx.restore();
     this.drawStorm(ctx, game, sx, sy, zoom);
     this.drawMinimap(game);
+  }
+
+  // Wooden panels placed by players and bots, at any angle.
+  drawBuilds(ctx, game, view) {
+    const list = game.world.builds;
+    if (!list || !list.length) return;
+    for (const b of list) {
+      if (b.x2 < view.x - 40 || b.x1 > view.x + view.w + 40 || b.y2 < view.y - 40 || b.y1 > view.y + view.h + 40) continue;
+      const L = b.hl * 2, T = b.ht * 2;
+      const k = clamp(b.hp / b.maxHp, 0, 1);
+      const flash = b.hitAt !== undefined && game.time - b.hitAt < 0.08;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(-b.hl + 3, -b.ht + 5, L, T);
+      ctx.fillStyle = flash ? '#f3dfb6' : k > 0.6 ? '#c89b62' : k > 0.3 ? '#b08250' : '#94683c';
+      ctx.fillRect(-b.hl, -b.ht, L, T);
+      // Plank seams and a lighter top edge.
+      ctx.fillStyle = 'rgba(80,50,25,0.45)';
+      for (let x = -b.hl + L / 4; x < b.hl - 2; x += L / 4) ctx.fillRect(x - 1, -b.ht, 2, T);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(-b.hl, -b.ht, L, 3);
+      if (k < 0.6) {
+        ctx.strokeStyle = 'rgba(60,35,18,0.7)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-b.hl * 0.4, -b.ht); ctx.lineTo(-b.hl * 0.2, 0); ctx.lineTo(-b.hl * 0.35, b.ht);
+        if (k < 0.3) { ctx.moveTo(b.hl * 0.3, -b.ht); ctx.lineTo(b.hl * 0.5, b.ht); }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawBuildGhost(ctx, game, wx, wy) {
+    const p = game.player;
+    const pv = game.buildPreview(p, wx, wy);
+    ctx.save();
+    ctx.translate(pv.x, pv.y);
+    ctx.rotate(pv.angle);
+    ctx.globalAlpha = 0.55 + Math.sin(game.time * 6) * 0.08;
+    ctx.fillStyle = pv.ok ? 'rgba(76,201,240,0.45)' : 'rgba(255,77,109,0.42)';
+    ctx.strokeStyle = pv.ok ? '#4cc9f0' : '#ff4d6d';
+    ctx.lineWidth = 3;
+    ctx.fillRect(-pv.len / 2, -pv.thick / 2, pv.len, pv.thick);
+    ctx.strokeRect(-pv.len / 2, -pv.thick / 2, pv.len, pv.thick);
+    ctx.restore();
   }
 
   drawPings(ctx, game, view) {

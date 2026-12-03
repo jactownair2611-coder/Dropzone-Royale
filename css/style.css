@@ -686,3 +686,10 @@ button.ghost.small { padding: 8px 12px; font-size: 12px; border-radius: 9px; box
 .supply-pill b { color: var(--cream); margin-left: 4px; }
 #bossBonus { background: #ff5a1f; color: #fff3d2; letter-spacing: 0.06em; text-transform: uppercase; }
 .tier-card.lava { box-shadow: inset 0 0 0 3px #ff5a1f; }
+.build-pill {
+  position: absolute; bottom: 138px; left: 50%; transform: translateX(-50%); z-index: 6;
+  padding: 7px 14px; border-radius: 999px; background: rgba(20, 40, 56, 0.86);
+  box-shadow: inset 0 0 0 2px #4cc9f0; color: #e6f7ff; font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+.build-pill b { color: #4cc9f0; font-weight: 900; }
+.crosshair.build { border-color: #4cc9f0; }

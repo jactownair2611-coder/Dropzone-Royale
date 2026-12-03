@@ -232,6 +232,21 @@ export class Car {
         return;
       }
     }
+    if (world.builds && world.builds.length) {
+      const bl = world.nearby('builds', nx - wp, ny - wp, nx + wp, ny + wp, this._builds || (this._builds = []));
+      for (const bw of bl) {
+        const lx = (nx - bw.x) * bw.c + (ny - bw.y) * bw.s, ly = -(nx - bw.x) * bw.s + (ny - bw.y) * bw.c;
+        if (Math.abs(lx) < bw.hl + wp && Math.abs(ly) < bw.ht + wp) {
+          // Ramming a wall at speed splinters it.
+          if (game.damageBuild) game.damageBuild(bw, Math.abs(this.speed) * 0.45);
+          this.speed *= -0.18;
+          this.rumble = 0.2;
+          this.crashes = (this.crashes || 0) + 1; if (hard) this.hardCrashes = (this.hardCrashes || 0) + 1;
+          game.burst(nx, ny, '#c89b62', 8, 150, 0.4, 4);
+          return;
+        }
+      }
+    }
     const boxes = world.nearby('crates', nx - wp - 50, ny - wp - 50, nx + wp + 50, ny + wp + 50, this._boxes || (this._boxes = []));
     for (const c of boxes) {
       if (dist(nx, ny, c.x, c.y) < wp + 40) {

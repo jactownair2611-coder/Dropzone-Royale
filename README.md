@@ -41,7 +41,7 @@ python3 -m http.server 8000
 | 1 - 5 | Select a weapon slot |
 | 6 | Equip the pickaxe |
 | Q | Drop the equipped gun |
-| F | Build a wall from wood |
+| F | Enter or leave build mode (click places a wall at the cursor) |
 | H | Use a med kit from the stack |
 | G | Ping the spot under your cursor for your squad |
 | Tab (hold) | Full island map with storm ring, bus route, squad markers and pings |
@@ -69,7 +69,8 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - Five weapon slots, switched with 1 to 5. Walking over loot never picks it up; E takes the item under you.
 - One med kit type replaces bandages, shield potions and med kits. Kits stack up to eight and each one restores 45 health and 25 shield over 2.8 seconds.
 - Press 6 for the pickaxe. Three swings fell a tree and give 30 wood.
-- Press F to spend 25 wood on a wall, 320 health, placed in front of your aim. Walls block shots and movement until they break.
+- Press F to enter build mode. The ghost wall follows your cursor (up to about 230 px away) and turns to face the way you are aiming, so walls go down at any angle. Click to spend 25 wood on a 320 health wall. The ghost turns red when trees, rocks or buildings are in the way. Press F again, or 1 to 6, to go back to your weapons.
+- Bullets, explosions and cars damage walls, and walls break when their health runs out. Bots build at any angle too.
 - Q drops the equipped gun so a team mate can take it.
 - Hold Tab for the full island map: terrain, storm ring, bus route, landmark names, squad markers, your arrow and active pings. It pauses nothing and closes on release.
 - G marks the ground under your cursor. The mark shows on the minimap, in the world and on the full map for nine seconds, and your squad walks to it. A knocked team mate drops a red danger ping automatically.
@@ -83,6 +84,12 @@ When a player takes lethal damage while a team mate is still standing, they go d
 - They carry spare guns to a team mate with an empty slot, hand over a med kit when a team mate is hurt and out of kits, and pick up kits themselves.
 - Bots switch weapons by range before firing, so a shotgun comes out in a building and a marksman rifle at distance.
 - Bots chop trees, build cover while healing and under fire, revive downed team mates and rotate with the storm.
+- Gear first: after landing, bots look for guns, ammo, wood, chests and supply drops before they go hunting. Bots that are not geared up only fight when someone threatens them or a team mate.
+- Boss rush: at the start of each match a few teams jump near the closest point of the bus route and glide to the volcano fortress to take on Lava for the mythic guns. Once Lava is down, nearby bots go after the mythic drops.
+- Smooth aim: bot aim follows a spring with a little sway and lead, so it tracks instead of snapping. Idle bots look around.
+- Combat loop: bots fight, peek from cover, hide to reload or heal, then pop back out. When low on health they build or run.
+- Natural squads: each ally picks a loose spot near the leader that changes every few seconds, lingers, wanders and only jogs to catch up when it falls behind.
+- Storm and buildings: bots plan rotations early, leave through doorways and fortress gates instead of getting stuck on walls, and break free when they are stuck.
 - Four skill tiers (Recruit, Regular, Veteran, Elite) change accuracy, reaction time, damage, aggression and sight range. Squads roll Regular to Elite, enemies can be any tier.
 - Bots wear skins, gliders and pickaxes from the same pools the player can buy and equip.
 

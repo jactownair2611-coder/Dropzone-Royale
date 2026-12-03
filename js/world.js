@@ -1,4 +1,4 @@
-import { mulberry32, pick, TAU } from './util.js';
+import { mulberry32, pick, TAU, clamp } from './util.js';
 
 export const WORLD_SIZE = 32000;
 const DESIGN = 8000;
@@ -197,7 +197,8 @@ export class World {
     ].map((r) => (r.w > r.h
       ? { x: r.x * K, y: r.y * K + r.h * (K - TK) / 2, w: r.w * K, h: r.h * TK }
       : { x: r.x * K + r.w * (K - TK) / 2, y: r.y * K, w: r.w * TK, h: r.h * K }));
-    this.grid = { walls: new Map(), crates: new Map(), trees: new Map(), rocks: new Map() };
+    this.grid = { walls: new Map(), crates: new Map(), trees: new Map(), rocks: new Map(), builds: new Map() };
+    this.builds = [];
     this.cell = 200;
     this._stamp = 0;
     this.buildCoast();
@@ -646,6 +647,129 @@ export class World {
     return wall;
   }
 
+  // ---- Player and bot walls: wooden panels placed at any angle.
+  // Each one is an oriented box centred on (x, y) with a half length and half
+  // thickness, stored in its own grid so collision and shots can find it.
+  addBuild(x, y, angle, opts = {}) {
+    const hl = (opts.len || 148) / 2, ht = (opts.thick || 20) / 2;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const ex = Math.abs(c) * hl + Math.abs(s) * ht, ey = Math.abs(s) * hl + Math.abs(c) * ht;
+    const b = {
+      x, y, angle, c, s, hl, ht, hp: opts.hp ?? 320, maxHp: opts.hp ?? 320, owner: opts.owner || null,
+      x1: x - ex, y1: y - ey, x2: x + ex, y2: y + ey, born: opts.time || 0,
+    };
+    this.builds.push(b);
+    this._gridPut('builds', b);
+    return b;
+  }
+
+  _gridPut(kind, o) {
+    const c = this.cell;
+    for (let cx = Math.floor(o.x1 / c); cx <= Math.floor(o.x2 / c); cx++) {
+      for (let cy = Math.floor(o.y1 / c); cy <= Math.floor(o.y2 / c); cy++) {
+        const k = cx + ':' + cy;
+        if (!this.grid[kind].has(k)) this.grid[kind].set(k, []);
+        this.grid[kind].get(k).push(o);
+      }
+    }
+  }
+
+  removeBuild(b) {
+    if (b.dead) return;
+    b.dead = true;
+    const i = this.builds.indexOf(b);
+    if (i >= 0) this.builds.splice(i, 1);
+    const c = this.cell;
+    for (let cx = Math.floor(b.x1 / c); cx <= Math.floor(b.x2 / c); cx++) {
+      for (let cy = Math.floor(b.y1 / c); cy <= Math.floor(b.y2 / c); cy++) {
+        const arr = this.grid.builds.get(cx + ':' + cy);
+        if (!arr) continue;
+        const j = arr.indexOf(b);
+        if (j >= 0) arr.splice(j, 1);
+      }
+    }
+  }
+
+  // Segment against an oriented panel, using the slab test in its own frame.
+  segHitsBuild(b, x1, y1, x2, y2) {
+    const ax = (x1 - b.x) * b.c + (y1 - b.y) * b.s, ay = -(x1 - b.x) * b.s + (y1 - b.y) * b.c;
+    const bx = (x2 - b.x) * b.c + (y2 - b.y) * b.s, by = -(x2 - b.x) * b.s + (y2 - b.y) * b.c;
+    let t0 = 0, t1 = 1;
+    const dx = bx - ax, dy = by - ay;
+    const clip = (p, q) => {
+      if (Math.abs(p) < 1e-9) return q >= 0;
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+      return true;
+    };
+    if (!clip(-dx, ax + b.hl) || !clip(dx, b.hl - ax) || !clip(-dy, ay + b.ht) || !clip(dy, b.ht - ay)) return -1;
+    return t0;
+  }
+
+  // First panel a segment runs into, or null.
+  buildOnSegment(x1, y1, x2, y2) {
+    const list = this.nearby('builds', Math.min(x1, x2) - 4, Math.min(y1, y2) - 4, Math.max(x1, x2) + 4, Math.max(y1, y2) + 4, this._segBuilds || (this._segBuilds = []));
+    let best = null, bt = Infinity;
+    for (const b of list) {
+      const t = this.segHitsBuild(b, x1, y1, x2, y2);
+      if (t >= 0 && t < bt) { bt = t; best = b; }
+    }
+    return best;
+  }
+
+  // Push a circle out of a panel. Returns true if it touched.
+  pushOutOfBuild(b, actor, radius) {
+    const lx = (actor.x - b.x) * b.c + (actor.y - b.y) * b.s;
+    const ly = -(actor.x - b.x) * b.s + (actor.y - b.y) * b.c;
+    const qx = clamp(lx, -b.hl, b.hl), qy = clamp(ly, -b.ht, b.ht);
+    let dx = lx - qx, dy = ly - qy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= radius * radius) return false;
+    let nx, ny;
+    if (d2 < 1e-6) {
+      // Centre is inside the panel: leave by the thin side it is closest to.
+      ny = ly >= 0 ? b.ht + radius : -b.ht - radius;
+      nx = lx;
+    } else {
+      const d = Math.sqrt(d2);
+      nx = qx + (dx / d) * radius;
+      ny = qy + (dy / d) * radius;
+    }
+    actor.x = b.x + nx * b.c - ny * b.s;
+    actor.y = b.y + nx * b.s + ny * b.c;
+    return true;
+  }
+
+  pointInBuild(x, y, pad = 0) {
+    const list = this.nearby('builds', x - 90, y - 90, x + 90, y + 90, this._ptBuilds || (this._ptBuilds = []));
+    for (const b of list) {
+      const lx = (x - b.x) * b.c + (y - b.y) * b.s, ly = -(x - b.x) * b.s + (y - b.y) * b.c;
+      if (Math.abs(lx) < b.hl + pad && Math.abs(ly) < b.ht + pad) return b;
+    }
+    return null;
+  }
+
+  // Can a panel go here? Sample along its length for walls, crates, water and other panels.
+  buildFree(x, y, angle, len = 148) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const tmp = this._bfWalls || (this._bfWalls = []);
+    for (let i = -3; i <= 3; i++) {
+      const px = x + c * (len / 2) * (i / 3), py = y + s * (len / 2) * (i / 3);
+      if (px < 40 || py < 40 || px > this.size - 40 || py > this.size - 40) return false;
+      if (!this.isLand(px, py, 10) || this.inAnyLake(px, py)) return false;
+      for (const w of this.nearby('walls', px - 8, py - 8, px + 8, py + 8, tmp)) {
+        if (px > w.x - 6 && px < w.x + w.w + 6 && py > w.y - 6 && py < w.y + w.h + 6) return false;
+      }
+      for (const o of this.nearby('crates', px - 60, py - 60, px + 60, py + 60, tmp)) {
+        const rx = o.rot ? o.y - o.h / 2 : o.x - o.w / 2, ry = o.rot ? o.y - o.w / 2 : o.y - o.h / 2;
+        const rw = o.rot ? o.h : o.w, rh = o.rot ? o.w : o.h;
+        if (px > rx - 4 && px < rx + rw + 4 && py > ry - 4 && py < ry + rh + 4) return false;
+      }
+      if (this.pointInBuild(px, py, 4)) return false;
+    }
+    return true;
+  }
+
   wallFree(x, y, w, h) {
     const margin = 6;
     if (x < 30 || y < 30 || x + w > this.size - 30 || y + h > this.size - 30) return false;
@@ -763,6 +887,11 @@ export class World {
       }
     }
 
+    if (this.builds.length) {
+      const bl = this.nearby('builds', actor.x - pad, actor.y - pad, actor.x + pad, actor.y + pad, this._nearBuilds || (this._nearBuilds = []));
+      for (const b of bl) this.pushOutOfBuild(b, actor, radius);
+    }
+
     const crates = this.nearby('crates', actor.x - pad, actor.y - pad, actor.x + pad, actor.y + pad, this._nearCrates || (this._nearCrates = []));
     for (const c of crates) {
       const rx = c.rot ? c.y - c.h / 2 : c.x - c.w / 2;
@@ -828,6 +957,10 @@ export class World {
         const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
         if (px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h) return true;
       }
+    }
+    if (this.builds.length) {
+      const bl = this.nearby('builds', minX, minY, maxX, maxY, this._shotBuilds || (this._shotBuilds = []));
+      for (const b of bl) if (this.segHitsBuild(b, x1, y1, x2, y2) >= 0) return true;
     }
     const crates = this.nearby('crates', minX, minY, maxX, maxY, this._shotCrates || (this._shotCrates = []));
     for (const c of crates) {

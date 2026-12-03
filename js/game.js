@@ -51,6 +51,9 @@ export const REVIVE_TIME = 3.6;
 export const HEAL_STACK = 8;
 export const WALL_COST = 25;
 export const WALL_HP = 320;
+export const WALL_LEN = 148;
+export const WALL_THICK = 20;
+export const BUILD_REACH = 230;
 export const WOOD_PER_TREE = 30;
 
 export class Game {
@@ -210,6 +213,55 @@ export class Game {
     for (let i = 1; i < teamSize; i++) spawnBot(0, true);
     for (let t = 1; t < teamCount; t++) {
       for (let m = 0; m < teamSize; m++) spawnBot(t, false);
+    }
+    // Like real lobbies, a few squads hot-drop the fortress to rush Lava
+    // for the mythic guns. They jump where the bus passes closest to it.
+    const fort = this.world.fortress;
+    if (fort) {
+      // Jump where the bus passes closest to the fortress.
+      let bestF = 0.5, bestFD = Infinity;
+      for (let f = 0.02; f <= 0.9; f += 0.01) {
+        const d = dist(path.sx + (path.ex - path.sx) * f, path.sy + (path.ey - path.sy) * f, fort.x, fort.y);
+        if (d < bestFD) { bestFD = d; bestF = f; }
+      }
+      const enemyTeams = [];
+      for (let t = 1; t < teamCount; t++) enemyTeams.push(t);
+      for (let i = enemyTeams.length - 1; i > 0; i--) {
+        const j = randInt(0, i);
+        [enemyTeams[i], enemyTeams[j]] = [enemyTeams[j], enemyTeams[i]];
+      }
+      // A far-off fortress still draws a couple of squads; a close one draws a crowd.
+      let rushN = Math.max(2, Math.round(enemyTeams.length * (teamSize === 1 ? 0.14 : 0.22)));
+      if (bestFD > 9000) rushN = Math.min(rushN, 2);
+      else if (bestFD > 6000) rushN = Math.max(2, Math.round(rushN * 0.6));
+      let ri = 0;
+      for (const t of enemyTeams.slice(0, rushN)) {
+        ri++;
+        const jt = clamp(bestF * this.bus.dur + rand(-4, 4), 3, this.bus.dur - 8);
+        const jx = path.sx + (path.ex - path.sx) * (jt / this.bus.dur);
+        const jy = path.sy + (path.ey - path.sy) * (jt / this.bus.dur);
+        // Land in the town just outside the walls, on the bus side.
+        const a = Math.atan2(jy - fort.y, jx - fort.x) + rand(-0.9, 0.9);
+        const r = fort.half + rand(220, 600);
+        let base = { x: fort.x + Math.cos(a) * r, y: fort.y + Math.sin(a) * r };
+        // Too far to glide all the way: land as close as a long glide allows.
+        const far = dist(jx, jy, base.x, base.y);
+        if (far > 6500) {
+          const k = 6500 / far;
+          // Spread squads sideways so they don't all land on one roof.
+          const side = (ri % 2 ? 1 : -1) * Math.ceil(ri / 2) * rand(700, 1100);
+          const pa = Math.atan2(base.y - jy, base.x - jx) + Math.PI / 2;
+          base = { x: jx + (base.x - jx) * k + Math.cos(pa) * side, y: jy + (base.y - jy) * k + Math.sin(pa) * side };
+        }
+        for (const b of this.actors) {
+          if (b.team !== t) continue;
+          b.bossRush = true;
+          b.jumpAt = jt + rand(0, 1.2);
+          const spot = this.world.landClamp(base.x + rand(160, -160), base.y + rand(160, -160), 200);
+          b.landX = spot.x;
+          b.landY = spot.y;
+        }
+      }
     }
     this.teams = teamCount;
     this.pings = [];
@@ -505,6 +557,12 @@ export class Game {
     actor.y = this.bus.y + rand(26, -26);
     actor.landX = actor.landX || actor.x;
     actor.landY = actor.landY || actor.y;
+    // Rushers stretch the glide so they come down right at the fortress town.
+    actor.glideK = 0;
+    if (actor.bossRush) {
+      const t = dist(actor.x, actor.y, actor.landX, actor.landY) / 270;
+      actor.glideK = clamp(460 / Math.max(1, t) / 165, 0.1, 1);
+    }
     if (!actor.isBot) {
       actor.landX = actor.x;
       actor.landY = actor.y;
@@ -651,7 +709,9 @@ export class Game {
         continue;
       }
       if (a.state === 'fall') {
-        a.alt -= (a.alt > 140 ? 165 : 105) * dt;
+        // Boss rushers glide long and flat to reach the fortress town.
+        const glideLong = a.glideK && dist(a.x, a.y, a.landX, a.landY) > 250;
+        a.alt -= (a.alt > 140 ? 165 : 105) * (glideLong ? a.glideK : 1) * dt;
         if (a.alt <= 0) {
           a.alt = 0;
           a.state = 'ground';
@@ -720,7 +780,10 @@ export class Game {
       for (let s = 0; s < steps && !hit; s++) {
         const nx = b.x + b.vx * stepT;
         const ny = b.y + b.vy * stepT;
-        if (world.blocksShot(b.x, b.y, nx, ny)) { hit = { x: nx, y: ny, wall: true }; break; }
+        if (world.blocksShot(b.x, b.y, nx, ny)) {
+          hit = { x: nx, y: ny, wall: true, build: world.builds.length ? world.buildOnSegment(b.x, b.y, nx, ny) : null };
+          break;
+        }
         for (const a of this.actors) {
           if (a === b.owner || !a.alive || a.state !== 'ground') continue;
           if (a.team === b.owner?.team && b.owner) continue;
@@ -743,6 +806,7 @@ export class Game {
           this.burst(hit.x, hit.y, '#ffe9a8', 4, 120, 0.25, 3);
           if (b.owner === this.player) this.sfx.hit();
         } else if (b.explosive) {
+          if (hit.build) this.damageBuild(hit.build, b.damage * 2);
           this.explode(hit.x, hit.y, b.blast, b.damage, b.owner);
         } else if (hit.actor) {
           const falloff = b.weapon?.pellets > 1 ? clamp(1 - dist(b.x, b.y, hit.actor.x, hit.actor.y) / 700, 0.5, 1) : 1;
@@ -750,7 +814,8 @@ export class Game {
           this.burst(hit.x, hit.y, '#ffd9a0', 5, 150, 0.3, 3);
           if (b.owner === this.player) this.sfx.hit();
         } else {
-          this.burst(hit.x, hit.y, '#d8c9a8', 4, 110, 0.25, 2.5);
+          if (hit.build) this.damageBuild(hit.build, b.damage);
+          this.burst(hit.x, hit.y, hit.build ? '#c89b62' : '#d8c9a8', 4, 110, 0.25, 2.5);
         }
       }
     }
@@ -795,6 +860,10 @@ export class Game {
       const d = dist(x, y, car.x, car.y);
       if (d < blast + car.radius) car.takeDamage(damage * (1 - d / (blast + car.radius)) * 1.6, owner, this);
     }
+    for (const bw of this.world.nearby('builds', x - blast, y - blast, x + blast, y + blast, [])) {
+      const d = dist(x, y, bw.x, bw.y);
+      if (d < blast + bw.hl) this.damageBuild(bw, damage * 1.5 * (1 - d / (blast + bw.hl)));
+    }
   }
 
   updateStorm(dt) {
@@ -816,6 +885,7 @@ export class Game {
         );
         s.tx = spot.x;
         s.ty = spot.y;
+        s.tr = target;
       }
     } else if (s.state === 'shrink' && phase) {
       const k = 1 - clamp(s.timer / phase.shrink, 0, 1);
@@ -1095,22 +1165,50 @@ export class Game {
     return true;
   }
 
-  // Place a plank wall in front of the actor, paid for with wood.
-  buildWall(a) {
-    if (!a || !a.alive || a.downed) return false;
+  // Where a wall would go. Walls face the way the builder is looking, at any
+  // angle. The player aims the spot with the cursor; bots build just ahead.
+  buildPreview(a, tx, ty) {
+    let cx, cy;
+    if (tx === undefined) {
+      cx = a.x + Math.cos(a.aim) * 56;
+      cy = a.y + Math.sin(a.aim) * 56;
+    } else {
+      const d = clamp(dist(a.x, a.y, tx, ty), 46, BUILD_REACH);
+      const ang = angleTo(a.x, a.y, tx, ty);
+      cx = a.x + Math.cos(ang) * d;
+      cy = a.y + Math.sin(ang) * d;
+    }
+    const angle = a.aim + Math.PI / 2;
+    const ok = a.wood >= WALL_COST && this.world.buildFree(cx, cy, angle, WALL_LEN);
+    return { x: cx, y: cy, angle, ok, len: WALL_LEN, thick: WALL_THICK };
+  }
+
+  // Place a plank wall, paid for with wood.
+  buildWall(a, tx, ty) {
+    if (!a || !a.alive || a.downed || a.car) return false;
     if (a.wood < WALL_COST) return false;
-    const cx = a.x + Math.cos(a.aim) * 52;
-    const cy = a.y + Math.sin(a.aim) * 52;
-    const vertical = Math.abs(Math.cos(a.aim)) >= Math.abs(Math.sin(a.aim));
-    const w = vertical ? 22 : 148;
-    const h = vertical ? 148 : 22;
-    const x = clamp(cx - w / 2, 40, this.world.size - w - 40);
-    const y = clamp(cy - h / 2, 40, this.world.size - h - 40);
-    if (!this.world.wallFree(x, y, w, h)) return false;
+    const pv = this.buildPreview(a, tx, ty);
+    if (!pv.ok) return false;
     a.wood -= WALL_COST;
-    const wall = this.world.addWall(x, y, w, h, { hp: WALL_HP, owner: a });
-    this.burst(cx, cy, '#c89b62', 10, 120, 0.4, 3);
+    const wall = this.world.addBuild(pv.x, pv.y, pv.angle, { hp: WALL_HP, owner: a, len: WALL_LEN, thick: WALL_THICK, time: this.time });
+    // Nudge anyone the panel landed on out of it.
+    for (const o of this.actors) {
+      if (o.alive && o.state === 'ground' && dist(o.x, o.y, pv.x, pv.y) < WALL_LEN) this.world.pushOutOfBuild(wall, o, o.r);
+    }
+    this.burst(pv.x, pv.y, '#c89b62', 10, 120, 0.4, 3);
+    a.lastBuildT = this.time;
     return wall;
+  }
+
+  damageBuild(b, amount) {
+    if (!b || b.dead) return;
+    b.hp -= amount;
+    b.hitAt = this.time;
+    if (b.hp <= 0) {
+      this.world.removeBuild(b);
+      this.burst(b.x, b.y, '#c89b62', 16, 200, 0.55, 4);
+      this.burst(b.x, b.y, '#8a6a45', 10, 160, 0.5, 3);
+    }
   }
 
   nearestChest(x, y, maxD) {
@@ -1212,6 +1310,8 @@ export class Game {
       target.shield = 0;
       target.bleed = 0;
       target.reviveT = 0;
+      target.speedNow = 0; // back to full speed, not the knocked-down crawl
+      target.stk = null;
       target.lastAttacker = null;
       reviver.reviveT = 0;
       reviver.reviving = null;

@@ -31,7 +31,7 @@ const ui = {
   endPlace: el('endPlace'), endDamage: el('endDamage'), endCard: el('endCard'),
   endCoins: el('endCoins'), endXp: el('endXp'), tierUp: el('tierUp'), bossBonus: el('bossBonus'),
   bossBar: el('bossBar'), bossHpFill: el('bossHpFill'), bossShieldFill: el('bossShieldFill'), bossGuards: el('bossGuards'),
-  supplyPill: el('supplyPill'), supplyDist: el('supplyDist'), seasonReset: el('seasonReset'),
+  buildPill: el('buildPill'), supplyPill: el('supplyPill'), supplyDist: el('supplyDist'), seasonReset: el('seasonReset'),
   menuBots: el('menuBots'), hintbar: el('hintbar'), killCount: el('killCount'),
   mates: el('matesPanel'), downBanner: el('downBanner'), downFill: el('downFill'),
   downSub: el('downSub'),
@@ -251,6 +251,7 @@ function startMatch() {
   ui.hud.classList.remove('hidden');
   ui.killfeed.innerHTML = '';
   ui.mates.innerHTML = '';
+  setBuildMode(false);
   sfx.init();
   sfx.resume();
   sfx.bus();
@@ -348,6 +349,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (k === 'r') p.startReload();
+  if (k >= '1' && k <= '6' && p.buildMode) setBuildMode(false);
   if (k >= '1' && k <= '5') p.switchTo(Number(k) - 1);
   if (k === '6') { if (p.equipTool()) game.toast(profile.pickaxeDef().name); }
   if (k === 'h') { if (p.startHeal()) game.toast('Using med kit'); }
@@ -356,9 +358,9 @@ window.addEventListener('keydown', (e) => {
     if (w) game.toast(`Dropped ${RARITIES[w.rarity].name} ${w.def.name}`);
   }
   if (k === 'f') {
-    if (game.buildWall(p)) { game.sfx.pickup(1); game.toast('Wall built'); }
-    else if (p.wood < 25) game.toast('Need 25 wood');
-    else game.toast('No room for a wall');
+    if (p.state !== 'ground' || p.downed || p.car) return;
+    setBuildMode(!p.buildMode);
+    if (p.buildMode && p.wood < 25) game.toast('Build mode. You need 25 wood per wall');
   }
   if (k === 'e') {
     if (p.car) { game.exitCar(p); return; }
@@ -399,6 +401,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (phase !== 'playing' || paused) return;
   sfx.resume();
   input.mouse.down = true;
+  input.mouse.clicked = true;
   input.mouse.x = e.clientX;
   input.mouse.y = e.clientY;
 });
@@ -419,6 +422,7 @@ canvas.addEventListener('touchstart', (e) => {
       input.mouse.x = t.clientX;
       input.mouse.y = t.clientY;
       input.mouse.down = true;
+      input.mouse.clicked = true;
     }
   }
 }, { passive: true });
@@ -462,6 +466,8 @@ function downedAllyNear() {
 
 // ---------------------------------------------------------------- player step
 function stepPlayer(dt) {
+  const clicked = input.mouse.clicked;
+  input.mouse.clicked = false;
   const p = game.player;
   if (!p.alive) return;
 
@@ -527,7 +533,14 @@ function stepPlayer(dt) {
     return;
   }
 
-  if (p.state === 'ground' && input.mouse.down) {
+  if (p.buildMode && (p.state !== 'ground' || p.car)) setBuildMode(false);
+  if (p.buildMode) {
+    // In build mode a click places a wall at the cursor, facing the way you look.
+    if (clicked) {
+      if (game.buildWall(p, wx, wy)) game.sfx.pickup(1);
+      else game.toast(p.wood < 25 ? 'Need 25 wood' : 'No room for a wall there');
+    }
+  } else if (p.state === 'ground' && input.mouse.down) {
     if (p.toolActive) game.swingTool(p);
     else if (p.canFire()) p.fire(game, p.aim, 1);
   }
@@ -542,6 +555,13 @@ function stepPlayer(dt) {
 
 // ---------------------------------------------------------------- HUD
 let lastFeedKey = '';
+function setBuildMode(on) {
+  const p = game.player;
+  p.buildMode = !!on;
+  if (ui.buildPill) ui.buildPill.classList.toggle('hidden', !p.buildMode);
+  ui.crosshair.classList.toggle('build', p.buildMode);
+}
+
 function updateSeasonHud(p) {
   const boss = game.boss;
   const near = boss && boss.alive && p && dist(p.x, p.y, boss.x, boss.y) < 1300;
