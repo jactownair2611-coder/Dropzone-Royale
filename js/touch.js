@@ -1,7 +1,6 @@
-// Mobile touch controls. Buttons dispatch the same key events main.js
-// already listens for, so game and online logic stay unchanged.
+// Touch controls. Every button sends the key event main.js already listens
+// for, so game, bots and online code stay untouched.
 const isTouch = 'ontouchstart' in window || window.matchMedia('(pointer: coarse)').matches;
-if (isTouch) init();
 
 function key(type, k) {
   window.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true }));
@@ -10,18 +9,21 @@ function tap(k) {
   key('keydown', k);
   setTimeout(() => key('keyup', k), 60);
 }
+function buzz(ms = 8) {
+  if (navigator.vibrate) navigator.vibrate(ms);
+}
 
 const BUTTONS = [
-  { id: 'use',    label: 'E',      key: 'e', hold: true, cls: 'big' },
-  { id: 'jump',   label: 'Jump',   key: ' ' },
-  { id: 'reload', label: 'R',      key: 'r' },
-  { id: 'heal',   label: 'Heal',   key: 'h' },
-  { id: 'build',  label: 'Build',  key: 'f' },
-  { id: 'tool',   label: 'Pick',   key: '6' },
-  { id: 'drop',   label: 'Drop',   key: 'q' },
-  { id: 'ping',   label: 'Ping',   key: 'g', cls: 'top' },
-  { id: 'map',    label: 'Map',    key: 'tab', toggle: true, cls: 'top' },
-  { id: 'pause',  label: 'II',     key: 'escape', cls: 'top' },
+  { id: 'use',    label: 'E',     key: 'e', hold: true, cls: 'big' },
+  { id: 'jump',   label: 'Jump',  key: ' ' },
+  { id: 'reload', label: 'Reload', key: 'r' },
+  { id: 'heal',   label: 'Heal',  key: 'h', badge: 'medkitCount' },
+  { id: 'build',  label: 'Wall',  key: 'f', badge: 'woodCount' },
+  { id: 'tool',   label: 'Pick',  key: '6' },
+  { id: 'drop',   label: 'Drop',  key: 'q', cls: 'small' },
+  { id: 'ping',   label: 'Ping',  key: 'g', cls: 'top' },
+  { id: 'map',    label: 'Map',   key: 'tab', cls: 'top' },
+  { id: 'pause',  label: 'Pause', key: 'escape', cls: 'top' },
 ];
 
 function init() {
@@ -31,24 +33,29 @@ function init() {
   root.id = 'touch';
   root.className = 'hidden';
   root.innerHTML =
-    BUTTONS.map((b) => `<button type="button" class="tbtn ${b.cls || ''}" data-id="${b.id}">${b.label}</button>`).join('') +
+    BUTTONS.map((b) =>
+      `<button type="button" class="tbtn ${b.cls || ''}" data-id="${b.id}">` +
+      `<span>${b.label}</span>` +
+      (b.badge ? `<i class="badge" data-badge="${b.id}">0</i>` : '') +
+      '</button>'
+    ).join('') +
     '<div class="stick-base hidden"><div class="stick-knob"></div></div>';
   document.body.appendChild(root);
 
   const rotate = document.createElement('div');
   rotate.id = 'rotate';
   rotate.className = 'hidden';
-  rotate.innerHTML = '<div>Rotate your phone to landscape to play</div>';
+  rotate.innerHTML = '<div class="rotate-icon" aria-hidden="true"></div><b>Turn your phone sideways</b><span>Dropzone Royale plays in landscape.</span>';
   document.body.appendChild(rotate);
 
-  let mapOn = false;
   for (const b of BUTTONS) {
     const node = root.querySelector(`[data-id="${b.id}"]`);
     node.addEventListener('touchstart', (e) => {
       e.preventDefault();
       node.classList.add('down');
-      if (b.toggle) { mapOn = !mapOn; key(mapOn ? 'keydown' : 'keyup', b.key); }
-      else if (b.hold) key('keydown', b.key);
+      buzz();
+      if (b.id === 'map') { setMap(!mapOpen); return; }
+      if (b.hold) key('keydown', b.key);
       else tap(b.key);
     }, { passive: false });
     const release = (e) => {
@@ -58,8 +65,11 @@ function init() {
     };
     node.addEventListener('touchend', release, { passive: false });
     node.addEventListener('touchcancel', release, { passive: false });
+    // Stop a stray click from firing a shot through the HUD.
+    node.addEventListener('click', (e) => e.preventDefault());
   }
 
+  // --- weapon slots: tap to equip, straight from the HUD bar ---
   const bar = document.getElementById('weaponbar');
   if (bar) {
     bar.addEventListener('touchstart', (e) => {
@@ -67,20 +77,65 @@ function init() {
       if (!slot) return;
       e.preventDefault();
       const s = slot.dataset.slot;
+      buzz();
       tap(s === 'tool' ? '6' : String(Number(s) + 1));
     }, { passive: false });
   }
 
+  // --- big map: open from the button or by tapping the minimap ---
+  const bigmap = document.getElementById('bigmap');
+  let mapOpen = false;
+  function setMap(on) {
+    if (on === mapOpen) return;
+    mapOpen = on;
+    key(on ? 'keydown' : 'keyup', 'tab');
+    if (on) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'map-close';
+      close.textContent = 'X';
+      close.addEventListener('touchstart', (e) => { e.preventDefault(); setMap(false); }, { passive: false });
+      close.addEventListener('click', (e) => { e.preventDefault(); setMap(false); });
+      bigmap.querySelectorAll('.map-close').forEach((n) => n.remove());
+      bigmap.appendChild(close);
+    } else {
+      bigmap.querySelectorAll('.map-close').forEach((n) => n.remove());
+    }
+  }
+  const mini = document.querySelector('.minimap-wrap');
+  if (mini) {
+    mini.style.pointerEvents = 'auto';
+    mini.addEventListener('touchstart', (e) => { e.preventDefault(); buzz(); setMap(!mapOpen); }, { passive: false });
+  }
+
+  // --- heal / wood counts ride on the buttons ---
+  const watchBadge = (srcId, btnId) => {
+    const src = document.getElementById(srcId);
+    const out = root.querySelector(`[data-badge="${btnId}"]`);
+    if (!src || !out) return;
+    const sync = () => {
+      const n = (src.textContent || '').trim();
+      out.textContent = n;
+      out.classList.toggle('empty', n === '0' || n === '');
+    };
+    new MutationObserver(sync).observe(src, { childList: true, characterData: true, subtree: true });
+    sync();
+  };
+  watchBadge('medkitCount', 'heal');
+  watchBadge('woodCount', 'build');
+
+  // --- show controls only while a match is on screen ---
   const hud = document.getElementById('hud');
   const sync = () => {
     const playing = !hud.classList.contains('hidden');
     root.classList.toggle('hidden', !playing);
     rotate.classList.toggle('hidden', !playing);
-    if (!playing) { mapOn = false; }
+    if (!playing) { if (mapOpen) setMap(false); }
   };
   new MutationObserver(sync).observe(hud, { attributes: true, attributeFilter: ['class'] });
   sync();
 
+  // --- joystick ring under the left thumb ---
   const base = root.querySelector('.stick-base');
   const knob = root.querySelector('.stick-knob');
   const canvas = document.getElementById('game');
@@ -89,7 +144,8 @@ function init() {
     for (const t of e.changedTouches) {
       if (stickId === null && t.clientX < window.innerWidth * 0.45) {
         stickId = t.identifier; ox = t.clientX; oy = t.clientY;
-        base.style.left = `${ox}px`; base.style.top = `${oy}px`;
+        base.style.left = `${ox}px`;
+        base.style.top = `${oy}px`;
         knob.style.transform = 'translate(-50%, -50%)';
         base.classList.remove('hidden');
       }
@@ -99,7 +155,7 @@ function init() {
     for (const t of e.changedTouches) {
       if (t.identifier !== stickId) continue;
       const dx = t.clientX - ox, dy = t.clientY - oy;
-      const m = Math.hypot(dx, dy) || 1, c = Math.min(m, 60);
+      const m = Math.hypot(dx, dy) || 1, c = Math.min(m, 56);
       knob.style.transform = `translate(calc(-50% + ${(dx / m) * c}px), calc(-50% + ${(dy / m) * c}px))`;
     }
   }, { passive: true });
@@ -114,3 +170,6 @@ function init() {
   const hint = document.getElementById('dropHint');
   if (hint) hint.innerHTML = 'Tap <b>Jump</b> to leave the bus';
 }
+
+// Build the controls once every constant above exists.
+if (isTouch) init();
