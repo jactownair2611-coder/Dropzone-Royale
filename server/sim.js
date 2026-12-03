@@ -252,20 +252,17 @@ parentPort.on('message', (msg) => {
   if (!h) return;
   if (msg.type === 'input') {
     const c = msg.cmd || {};
-    h.cmd.ix = +c.ix || 0; h.cmd.iy = +c.iy || 0;
-    h.cmd.wx = +c.wx; h.cmd.wy = +c.wy;
+    const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : 0);
+    h.cmd.ix = num(c.ix, -1, 1); h.cmd.iy = num(c.iy, -1, 1);
+    if (Number.isFinite(+c.wx) && Number.isFinite(+c.wy)) { h.cmd.wx = num(c.wx, -5000, 40000); h.cmd.wy = num(c.wy, -5000, 40000); }
     h.cmd.fire = !!c.fire; h.cmd.use = !!c.use;
     if (c.click) h.cmd.click = true;
     h.lastInput = Date.now();
     if (h.actor.isBot && h.actor.alive && !h.left) h.actor.isBot = false;
   } else if (msg.type === 'act') {
     h.lastInput = Date.now();
-    // Test-only shortcuts, never enabled on a live server.
-    if (process.env.MP_DEBUG === '1' && msg.act.type === 'debugWin') {
-      for (const a of match.game.actors) if (a.team !== h.actor.team && a.alive && !a.npc && !a.boss) { a.hp = 0; a.alive = false; a.state = 'dead'; }
-      return;
-    }
-    const res = humanAction(match.game, h.actor, msg.act);
+    let res = null;
+    try { res = humanAction(match.game, h.actor, msg.act); } catch (e) { console.error('bad action', e && e.message); }
     if (res && res.quest != null) send(h.actor.netId, { t: 'quest', npc: res.quest });
   } else if (msg.type === 'leave') {
     h.left = true;

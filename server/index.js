@@ -25,8 +25,12 @@ const ONLINE_MS = 20000;
 // ---------------------------------------------------------------- storage
 let db = { users: {}, tokens: {} };
 try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) { /* first run */ }
-db.users = db.users || {};
-db.tokens = db.tokens || {};
+// Null-prototype maps so names like "__proto__" can never reach Object.prototype.
+db.users = Object.assign(Object.create(null), db.users || {});
+db.tokens = Object.assign(Object.create(null), db.tokens || {});
+const RESERVED = /^(__proto__|constructor|prototype|hasownproperty|tostring|valueof)$/i;
+const MAX_ACCOUNTS = 5000;
+const MAX_PROFILE_BYTES = 32000;
 let saveTimer = null;
 function persist() {
   if (saveTimer) return;
@@ -59,7 +63,8 @@ function displayTaken(name, except) {
 function findUser(name) {
   if (!name) return null;
   const low = String(name).trim().toLowerCase();
-  if (db.users[low]) return low;
+  if (RESERVED.test(low)) return null;
+  if (Object.hasOwn(db.users, low)) return low;
   for (const [k, u] of Object.entries(db.users)) if ((u.display || '').toLowerCase() === low) return k;
   return null;
 }
@@ -82,11 +87,26 @@ function pushTo(lname, data, isSnap = false) {
 }
 
 // ---------------------------------------------------------------- game servers
-const servers = SERVER_NAMES.map((name, i) => {
-  const worker = new Worker(path.join(ROOT, 'server', 'sim.js'), { workerData: { serverId: i + 1 } });
-  const srv = { id: i + 1, name, worker, matches: [], pending: 0, queues: new Map() };
+function startWorker(srv) {
+  const worker = new Worker(path.join(ROOT, 'server', 'sim.js'), { workerData: { serverId: srv.id } });
+  srv.worker = worker;
   worker.on('message', (m) => onWorker(srv, m));
-  worker.on('error', (e) => console.error(`${name} crashed`, e));
+  worker.on('error', (e) => console.error(`${srv.name} crashed`, e));
+  worker.on('exit', () => {
+    if (srv.worker !== worker) return;
+    // Bring the server back and release everyone who was in its matches.
+    console.error(`${srv.name} stopped, restarting`);
+    const ids = new Set(srv.matches.map((x) => x.id));
+    for (const s of live.values()) if (s.match && s.match.server === srv.id) { s.match = null; s.snap = null; }
+    srv.matches = [];
+    srv.pending = 0;
+    void ids;
+    setTimeout(() => startWorker(srv), 1000);
+  });
+}
+const servers = SERVER_NAMES.map((name, i) => {
+  const srv = { id: i + 1, name, worker: null, matches: [], pending: 0, queues: new Map() };
+  startWorker(srv);
   return srv;
 });
 
@@ -194,8 +214,9 @@ function authUser(req, url) {
   const h = req.headers.authorization || '';
   const tok = h.startsWith('Bearer ') ? h.slice(7) : url.searchParams.get('token');
   if (!tok || typeof tok !== 'string') return null;
+  if (!Object.hasOwn(db.tokens, tok)) return null;
   const lname = db.tokens[tok];
-  if (!lname || !db.users[lname]) return null;
+  if (!lname || !Object.hasOwn(db.users, lname)) return null;
   L(lname).lastSeen = Date.now();
   return lname;
 }
@@ -207,12 +228,20 @@ function newToken(lname) {
 }
 
 const attempts = new Map();
-function limited(ip) {
+function limited(key, max = 20) {
   const now = Date.now();
-  const a = (attempts.get(ip) || []).filter((t) => now - t < 60000);
+  const a = (attempts.get(key) || []).filter((t) => now - t < 60000);
   a.push(now);
-  attempts.set(ip, a);
-  return a.length > 20;
+  attempts.set(key, a);
+  return a.length > max;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, a] of attempts) if (!a.length || now - a[a.length - 1] > 60000) attempts.delete(k);
+}, 60000).unref();
+function clientIp(req) {
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xf || req.socket.remoteAddress || '';
 }
 
 function partyOf(lname) {
@@ -284,7 +313,7 @@ async function api(req, res, url) {
   const p = url.pathname;
   const m = req.method;
   if (m === 'OPTIONS') return json(res, 204, {});
-  const ip = req.socket.remoteAddress || '';
+  const ip = clientIp(req);
 
   if (p === '/api/servers' && m === 'GET') {
     return json(res, 200, { open: isOpen(), openAt: OPEN_AT, now: Date.now(), servers: serverList() });
@@ -292,21 +321,23 @@ async function api(req, res, url) {
 
   if ((p === '/api/register' || p === '/api/login') && m === 'POST') {
     if (limited(ip)) return json(res, 429, { error: 'Too many tries. Wait a minute' });
-    const b = await readBody(req);
+    const b = await readBody(req, MAX_PROFILE_BYTES + 2000);
     const username = String(b.username || '').trim();
     const password = String(b.password || '');
     const lname = username.toLowerCase();
     if (p === '/api/register') {
-      if (!USER_RE.test(username)) return json(res, 400, { error: 'Usernames are 3 to 16 letters, numbers or _' });
+      if (!USER_RE.test(username) || RESERVED.test(username)) return json(res, 400, { error: 'Usernames are 3 to 16 letters, numbers or _' });
+      if (Object.keys(db.users).length >= MAX_ACCOUNTS) return json(res, 503, { error: 'Sign-ups are full right now' });
       if (password.length < 6 || password.length > 100) return json(res, 400, { error: 'Passwords need at least 6 characters' });
-      if (db.users[lname] || displayTaken(username)) return json(res, 409, { error: 'That username is taken' });
+      if (Object.hasOwn(db.users, lname) || displayTaken(username)) return json(res, 409, { error: 'That username is taken' });
       const { salt, hash } = hashPassword(password);
       db.users[lname] = { display: username, salt, hash, profile: null, friends: [], requests: [], created: Date.now() };
       if (b.profile && typeof b.profile === 'object') db.users[lname].profile = b.profile;
       persist();
       return json(res, 200, { token: newToken(lname), username: lname, name: username, profile: db.users[lname].profile });
     }
-    const u = db.users[lname];
+    if (limited(`user:${lname}`, 8)) return json(res, 429, { error: 'Too many tries for that account. Wait a minute' });
+    const u = Object.hasOwn(db.users, lname) ? db.users[lname] : null;
     if (!u || !checkPassword(u, password)) return json(res, 401, { error: 'Wrong username or password' });
     return json(res, 200, { token: newToken(lname), username: lname, name: u.display, profile: u.profile });
   }
@@ -326,7 +357,8 @@ async function api(req, res, url) {
   if (p === '/api/me' && m === 'GET') return json(res, 200, { ...stateFor(me), profile: user.profile });
   if (p === '/api/state' && m === 'GET') return json(res, 200, stateFor(me));
   if (p === '/api/profile' && m === 'PUT') {
-    const b = await readBody(req);
+    if (limited(`save:${me}`, 30)) return json(res, 429, { error: 'Saving too often' });
+    const b = await readBody(req, MAX_PROFILE_BYTES);
     if (!b.profile || typeof b.profile !== 'object') return json(res, 400, { error: 'No profile' });
     user.profile = b.profile;
     persist();
@@ -336,7 +368,8 @@ async function api(req, res, url) {
     const b = await readBody(req);
     const name = String(b.name || '').trim().replace(/\s+/g, ' ');
     if (!NAME_RE.test(name)) return json(res, 400, { error: 'Names are 3 to 16 letters, numbers, spaces, _ or -' });
-    if (displayTaken(name, me)) return json(res, 409, { error: 'Someone already uses that name' });
+    const low = name.toLowerCase();
+    if (displayTaken(name, me) || RESERVED.test(low) || (low !== me && Object.hasOwn(db.users, low))) return json(res, 409, { error: 'Someone already uses that name' });
     user.display = name;
     persist();
     return json(res, 200, { ok: true, name });
@@ -469,8 +502,8 @@ async function api(req, res, url) {
       const own = lname === me ? (b.loadout || {}) : {};
       return {
         lname, name: db.users[lname].display,
-        skin: String(own.skin || prof.equipped || 'rookie'), glider: String(own.glider || prof.glider || 'classic'),
-        pickaxe: String(own.pickaxe || prof.pickaxe || 'basic'),
+        skin: String(own.skin || prof.equipped || 'rookie').slice(0, 32), glider: String(own.glider || prof.glider || 'classic').slice(0, 32),
+        pickaxe: String(own.pickaxe || prof.pickaxe || 'basic').slice(0, 32),
         crown: lname === me ? !!b.crown : !!prof.crown,
         rankIdx: Math.max(0, Math.min(16, Number(lname === me ? b.rankIdx : 0) || 0)),
       };

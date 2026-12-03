@@ -92,7 +92,7 @@ export function humanAction(game, p, act) {
   if (!p || !act) return null;
   const k = act.type;
   if (k === 'ping') {
-    if (p.state === 'ground' && p.alive && !p.downed && Number.isFinite(act.wx)) {
+    if (p.state === 'ground' && p.alive && !p.downed && Number.isFinite(act.wx) && Number.isFinite(act.wy)) {
       game.addPing(act.wx, act.wy, 'move', p.team);
       game.toastFor(p, 'Squad ping set');
     }
