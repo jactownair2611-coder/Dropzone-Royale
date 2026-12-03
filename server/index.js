@@ -12,8 +12,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8130);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'accounts.json');
-// Multiplayer opens Friday, December 4, 2026 at 8:30 AM Eastern.
-const OPEN_AT = Date.parse(process.env.MP_OPEN_AT || '2026-12-04T13:30:00Z');
+// Multiplayer opened Thursday, December 3, 2026 at 11:30 AM Eastern.
+const OPEN_AT = Date.parse(process.env.MP_OPEN_AT || '2026-12-03T16:30:00Z');
 const OPEN_NOW = process.env.MP_OPEN_NOW === '1';
 const SERVER_NAMES = ['Server 1', 'Server 2', 'Server 3', 'Server 4'];
 const MAX_MATCHES_PER_SERVER = 3;

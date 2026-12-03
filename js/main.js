@@ -1036,7 +1036,7 @@ async function pollOnline() {
 
 function updateOnlineTag() {
   if (!ui.onlineTag) return;
-  if (!serverInfo) { ui.onlineTag.textContent = 'opens Fri 8:30 AM'; return; }
+  if (!serverInfo) { ui.onlineTag.textContent = 'online'; return; }
   ui.onlineTag.textContent = isOnlineOpen() ? 'open now' : `opens in ${countdownText(serverInfo.openAt - (Date.now() + serverInfo.skew)).replace(/ \d+s$/, '')}`;
 }
 
