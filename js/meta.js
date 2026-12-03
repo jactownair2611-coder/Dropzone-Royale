@@ -26,6 +26,15 @@ export const SKINS = [
   { id: 'obsidian', name: 'Obsidian Knight', tier: 19, season: 1, shirt: '#2a2233', pants: '#14101a', skin: '#6f4a2f', hair: '#1c1c28', hat: 'helmet', hatColor: '#3b2f57' },
   { id: 'henchman', name: 'Fortress Guard', tier: 24, season: 1, shirt: '#8a2a1a', pants: '#2b1d16', skin: '#c98d5c', hair: '#1c1c28', hat: 'helmet', hatColor: '#5a1a10' },
   { id: 'lava', name: 'Lava', tier: 30, season: 1, boss: true, shirt: '#ff4d1a', pants: '#1a1212', skin: '#3b2b2b', hair: '#ff7a1a', hat: 'horns', hatColor: '#ffb020' },
+  { id: 'basalt', name: 'Basalt Brawler', tier: 1, season: 1, shirt: '#4a3f3c', pants: '#1f1a19', skin: '#c98d5c', hair: '#1c1c28', hat: 'cap', hatColor: '#ff6a2a' },
+  // ---- Ranked: crystal outfits earned by climbing the ranks
+  { id: 'quartzcadet', name: 'Quartz Cadet', rank: 3, crystal: true, gem: '#e8f1ff', shirt: '#c9d6ea', pants: '#5a6680', skin: '#f2d0b0', hair: '#e8f1ff', hat: 'beanie', hatColor: '#dfe9ff' },
+  { id: 'citrineguard', name: 'Citrine Sentinel', rank: 5, crystal: true, gem: '#ffd86b', shirt: '#f5c04a', pants: '#6b4a12', skin: '#e8b083', hair: '#3b2a10', hat: 'helmet', hatColor: '#ffcf4a' },
+  { id: 'diamondduke', name: 'Diamond Duke', rank: 8, crystal: true, gem: '#9ff3ff', shirt: '#7ee0f5', pants: '#1f4a63', skin: '#f7c79a', hair: '#d9f6ff', hat: 'tiara', hatColor: '#bff6ff' },
+  { id: 'rubyroyal', name: 'Ruby Royal', rank: 11, crystal: true, gem: '#ff5a7a', shirt: '#d6224a', pants: '#3a0b18', skin: '#c98d5c', hair: '#1c1c28', hat: 'tiara', hatColor: '#ff7a95' },
+  { id: 'unrealwraith', name: 'Unreal Wraith', rank: 13, crystal: true, gem: '#c79bff', shirt: '#6b3fc9', pants: '#1b1030', skin: '#9c6b43', hair: '#e2c8ff', hat: 'helmet', hatColor: '#a77bff' },
+  { id: 'godlyaurora', name: 'Godly Aurora', rank: 15, crystal: true, gem: '#9effc9', shirt: '#4fe0a8', pants: '#16384a', skin: '#f2d0b0', hair: '#fff3c2', hat: 'tiara', hatColor: '#ffe27a' },
+  { id: 'champcrystal', name: 'Champion Crystal', rank: 16, crystal: true, champion: true, gem: '#ffffff', shirt: '#bfe9ff', pants: '#4a2f8a', skin: '#e8b083', hair: '#f4fbff', hat: 'crown', hatColor: '#e9f7ff' },
 ];
 
 // The outfit the Volcano boss wears in every match.
@@ -45,6 +54,12 @@ export const GLIDERS = [
   { id: 'emberwing', name: 'Ember Wing', tier: 6, season: 1, primary: '#ff6a2a', secondary: '#ffd23f', accent: '#3a1a10', pattern: 'split' },
   { id: 'lavalamp', name: 'Lava Lamp', tier: 16, season: 1, primary: '#ff3d2e', secondary: '#ffb020', accent: '#2a1010', pattern: 'dots' },
   { id: 'eruption', name: 'Eruption', tier: 27, season: 1, primary: '#2a1a1a', secondary: '#ff4d1a', accent: '#ffd23f', pattern: 'star' },
+  { id: 'scorchwing', name: 'Scorch Wing', tier: 10, season: 1, primary: '#3a2a2a', secondary: '#ff9f43', accent: '#ffd23f', pattern: 'stripes' },
+  { id: 'quartzwing', name: 'Quartz Wing', rank: 2, crystal: true, primary: '#dfe9ff', secondary: '#ffffff', accent: '#8fa3c7', pattern: 'prism' },
+  { id: 'prismglide', name: 'Diamond Prism', rank: 6, crystal: true, primary: '#7ee0f5', secondary: '#e6fbff', accent: '#1f4a63', pattern: 'prism' },
+  { id: 'rubywing', name: 'Ruby Wing', rank: 9, crystal: true, primary: '#d6224a', secondary: '#ff9db0', accent: '#3a0b18', pattern: 'prism' },
+  { id: 'unrealveil', name: 'Unreal Veil', rank: 12, crystal: true, primary: '#6b3fc9', secondary: '#e2c8ff', accent: '#1b1030', pattern: 'prism' },
+  { id: 'auroraglide', name: 'Aurora Glider', rank: 15, crystal: true, primary: '#4fe0a8', secondary: '#c6b8ff', accent: '#16384a', pattern: 'prism' },
 ];
 
 export const PICKAXES = [
@@ -59,6 +74,13 @@ export const PICKAXES = [
   { id: 'midas', name: 'Midas Maul', price: 1200, head: '#ffb830', handle: '#4a3d6b', glow: '#fff3d2', shape: 'hammer' },
   { id: 'obsidianedge', name: 'Obsidian Edge', tier: 11, season: 1, head: '#2a2233', handle: '#ff6a2a', glow: '#ff9f43', shape: 'axe' },
   { id: 'magmahammer', name: 'Magma Hammer', tier: 22, season: 1, head: '#ff4d1a', handle: '#2b1d16', glow: '#ffd23f', shape: 'hammer' },
+  { id: 'pumicepick', name: 'Pumice Pick', tier: 4, season: 1, head: '#a89a90', handle: '#3a2a24', glow: '#ffb020', shape: 'pick' },
+  { id: 'shardpick', name: 'Crystal Shard', rank: 1, crystal: true, head: '#cfe3ff', handle: '#5a6680', glow: '#ffffff', shape: 'crystal' },
+  { id: 'citrinepick', name: 'Citrine Pick', rank: 4, crystal: true, head: '#ffcf4a', handle: '#6b4a12', glow: '#fff3c2', shape: 'crystal' },
+  { id: 'diamondedge', name: 'Diamond Edge', rank: 7, crystal: true, head: '#9ff3ff', handle: '#1f4a63', glow: '#ffffff', shape: 'crystal' },
+  { id: 'rubycleaver', name: 'Ruby Cleaver', rank: 10, crystal: true, head: '#ff3d66', handle: '#3a0b18', glow: '#ffc2cf', shape: 'crystal' },
+  { id: 'godlyhalo', name: 'Godly Halo', rank: 14, crystal: true, head: '#ffe27a', handle: '#16384a', glow: '#ffffff', shape: 'crystal' },
+  { id: 'champcrystalpick', name: 'Champion Crystal Pick', rank: 16, crystal: true, champion: true, head: '#f4fbff', handle: '#4a2f8a', glow: '#bfe9ff', shape: 'crystal' },
 ];
 
 // ---- Season 1: Lava Flows
@@ -75,29 +97,89 @@ const TIER_START = (() => {
 })();
 export const PASS_TOTAL_XP = TIER_START[MAX_TIER];
 
-const TIER_REWARDS = (() => {
+// Two reward tracks. The free track is open to everyone; the premium track
+// needs the Season 1 pass, which costs PASS_PRICE coins.
+export const PASS_PRICE = 1800;
+const FREE_ITEMS = { 3: ['skin', 'ashwalker'], 6: ['glider', 'emberwing'], 11: ['pickaxe', 'obsidianedge'] };
+const PREMIUM_ITEMS = {
+  1: ['skin', 'basalt'], 4: ['pickaxe', 'pumicepick'], 8: ['skin', 'magmaminer'], 10: ['glider', 'scorchwing'],
+  13: ['skin', 'cinder'], 16: ['glider', 'lavalamp'], 19: ['skin', 'obsidian'], 22: ['pickaxe', 'magmahammer'],
+  24: ['skin', 'henchman'], 27: ['glider', 'eruption'], 30: ['skin', 'lava'],
+};
+const KIND_POOLS = { skin: SKINS, glider: GLIDERS, pickaxe: PICKAXES };
+function itemReward(t, track, kind, id) {
+  const it = KIND_POOLS[kind].find((x) => x.id === id);
+  return { tier: t, track, type: kind, id, label: it.name + (kind === 'skin' ? '' : kind === 'glider' ? ' glider' : ' pickaxe'), boss: !!it.boss };
+}
+const titles = ['Ember', 'Scorched', 'Molten', 'Magma', 'Volcanic'];
+export const FREE_PASS = (() => {
   const out = [];
-  const pools = [['skin', SKINS], ['glider', GLIDERS], ['pickaxe', PICKAXES]];
-  const titles = ['Ember', 'Scorched', 'Molten', 'Magma', 'Volcanic'];
   for (let t = 1; t <= MAX_TIER; t++) {
-    let reward = null;
-    for (const [type, pool] of pools) {
-      const it = pool.find((x) => x.season === 1 && x.tier === t);
-      if (it) reward = { tier: t, type, id: it.id, label: it.name + (type === 'skin' ? '' : type === 'glider' ? ' glider' : ' pickaxe'), boss: !!it.boss };
-    }
-    if (!reward) {
-      if (t % 5 === 0) reward = { tier: t, type: 'coins', amount: 200, label: '200 coins' };
-      else if (t % 4 === 0) reward = { tier: t, type: 'title', label: titles[Math.min(4, Math.floor(t / 7))] + ' badge' };
-      else reward = { tier: t, type: 'coins', amount: 60, label: '60 coins' };
-    }
-    out.push(reward);
+    if (FREE_ITEMS[t]) out.push(itemReward(t, 'free', ...FREE_ITEMS[t]));
+    else if (t % 8 === 0) out.push({ tier: t, track: 'free', type: 'title', label: titles[Math.min(4, Math.floor(t / 7))] + ' badge' });
+    else if (t % 5 === 0) out.push({ tier: t, track: 'free', type: 'coins', amount: 100, label: '100 coins' });
+    else if (t % 2 === 0) out.push({ tier: t, track: 'free', type: 'coins', amount: 30, label: '30 coins' });
+    else out.push({ tier: t, track: 'free', type: 'none', label: '-' });
   }
   return out;
 })();
+export const PREMIUM_PASS = (() => {
+  const out = [];
+  for (let t = 1; t <= MAX_TIER; t++) {
+    if (PREMIUM_ITEMS[t]) out.push(itemReward(t, 'premium', ...PREMIUM_ITEMS[t]));
+    else if (t % 5 === 0) out.push({ tier: t, track: 'premium', type: 'coins', amount: 200, label: '200 coins' });
+    else out.push({ tier: t, track: 'premium', type: 'coins', amount: 60, label: '60 coins' });
+  }
+  return out;
+})();
+// Older callers read PASS: it is the premium track.
+export const PASS = PREMIUM_PASS;
 
-export const PASS = TIER_REWARDS;
+// ---- Ranked
+export const RANKS = [
+  { id: 'rookie', name: 'Rookie', color: '#a7b0bf' },
+  { id: 'bronze', name: 'Bronze', color: '#cd7f4a' },
+  { id: 'silver1', name: 'Silver I', color: '#c9d1dc' },
+  { id: 'silver2', name: 'Silver II', color: '#dfe6ee' },
+  { id: 'gold1', name: 'Gold I', color: '#ffcf4a' },
+  { id: 'gold2', name: 'Gold II', color: '#ffd86b' },
+  { id: 'diamond1', name: 'Diamond I', color: '#7ee0f5' },
+  { id: 'diamond2', name: 'Diamond II', color: '#9ff3ff' },
+  { id: 'diamond3', name: 'Diamond III', color: '#c4f8ff' },
+  { id: 'ruby1', name: 'Ruby I', color: '#ff5a7a' },
+  { id: 'ruby2', name: 'Ruby II', color: '#ff3d66' },
+  { id: 'ruby3', name: 'Ruby III', color: '#ff1f52' },
+  { id: 'unreal1', name: 'Unreal I', color: '#a77bff' },
+  { id: 'unreal2', name: 'Unreal II', color: '#c79bff' },
+  { id: 'godly1', name: 'Godly I', color: '#ffe27a' },
+  { id: 'godly2', name: 'Godly II', color: '#fff0a8' },
+  { id: 'crystal', name: 'Crystal', color: '#e9f7ff' },
+];
+export const MAX_RANK = RANKS.length - 1;
+// Rank xp needed to climb from rank i to rank i + 1.
+export function rankCost(i) { return 300 + 120 * i; }
+const RANK_START = (() => {
+  const out = [0];
+  for (let i = 0; i < MAX_RANK; i++) out.push(out[i] + rankCost(i));
+  return out;
+})();
+export const RANK_TOTAL_XP = RANK_START[MAX_RANK];
+// What each rank unlocks: crystal outfits, gliders and pickaxes, plus coins.
+export const RANK_REWARDS = (() => {
+  const out = [];
+  for (let r = 1; r <= MAX_RANK; r++) {
+    const items = [];
+    for (const [kind, pool] of Object.entries(KIND_POOLS)) {
+      for (const it of pool) if (it.rank === r) items.push({ type: kind, id: it.id, label: it.name, champion: !!it.champion });
+    }
+    out.push({ rank: r, items, coins: r === MAX_RANK ? 500 : 100 });
+  }
+  return out;
+})();
+export const CROWN_RANK_BONUS = 300;
 
 export const SHOP_SKINS = SKINS.filter((s) => (s.price || 0) > 0);
+export const CRYSTAL_ITEMS = { skin: SKINS.filter((s) => s.rank), glider: GLIDERS.filter((g) => g.rank), pickaxe: PICKAXES.filter((p) => p.rank) };
 export const SHOP_GLIDERS = GLIDERS.filter((g) => (g.price || 0) > 0);
 export const SHOP_PICKAXES = PICKAXES.filter((p) => (p.price || 0) > 0);
 export const SKIN_COUNT = SKINS.length;
@@ -112,6 +194,8 @@ export function itemById(kind, id) {
   const pool = ITEM_POOLS[kind] || [];
   return pool.find((it) => it.id === id) || null;
 }
+
+import { dayKey, dailyChallenges, evValue } from './challenges.js';
 
 const SAVE_KEY = 'dropzone-royale-profile-v1';
 const SEASON_ID = 1;
@@ -132,15 +216,31 @@ function defaults() {
     ownedPickaxes: ['basic'],
     pickaxe: 'basic',
     claimedTiers: 0,
+    claimedFree: 0,
+    claimedPremium: 0,
+    passPremium: false,
     titles: [],
     season: SEASON_ID,
     bossKills: 0,
+    rankXp: 0,
+    rankClaimed: 0,
+    rankedMatches: 0,
+    rankedWins: 0,
+    crown: false,
+    crownWins: 0,
+    daily: null,
+    updatedAt: 0,
   };
 }
+const SAVE_FIELDS = Object.keys(defaults());
 
 const sessionSave = { raw: null };
 
 function readSave() {
+  try {
+    const v = globalThis.localStorage && globalThis.localStorage.getItem(SAVE_KEY);
+    if (v) return v;
+  } catch (e) { /* storage blocked */ }
   try {
     const hit = document.cookie.match(new RegExp('(?:^|; )' + SAVE_KEY + '=([^;]*)'));
     if (hit) return decodeURIComponent(hit[1]);
@@ -150,39 +250,54 @@ function readSave() {
 
 function writeSave(raw) {
   sessionSave.raw = raw;
+  let stored = false;
+  try {
+    if (globalThis.localStorage) { globalThis.localStorage.setItem(SAVE_KEY, raw); stored = true; }
+  } catch (e) { /* storage blocked */ }
+  if (stored) return;
   try {
     document.cookie = SAVE_KEY + '=' + encodeURIComponent(raw) + '; path=/; max-age=31536000; SameSite=Lax';
   } catch (e) { /* cookies blocked: session memory only */ }
 }
 
+function grantItem(prof, kind, id) {
+  const list = kind === 'skin' ? prof.ownedSkins : kind === 'glider' ? prof.ownedGliders : prof.ownedPickaxes;
+  if (!list.includes(id)) { list.push(id); return true; }
+  return false;
+}
+
 export const profile = {
   ...defaults(),
+  // Called after every save, used to sync the profile to a cloud account.
+  onSave: null,
   load() {
     const raw = readSave();
     if (!raw) return;
-    try {
-      const data = JSON.parse(raw);
-      Object.assign(this, defaults(), data);
-      // A new season resets the pass. Coins, career stats and owned items stay.
-      if ((data.season || 0) !== SEASON_ID) {
-        this.xp = 0;
-        this.claimedTiers = 0;
-        this.season = SEASON_ID;
-        this.seasonReset = true;
-        this.save();
-      }
-    } catch (e) { /* corrupt save: keep defaults */ }
+    try { this.apply(JSON.parse(raw), true); } catch (e) { /* corrupt save: keep defaults */ }
+  },
+  // Replace this profile with saved data (local or from the cloud).
+  apply(data, local = false) {
+    Object.assign(this, defaults(), data || {});
+    // Older saves had one pass track: everything claimed counts as free.
+    if (data && data.claimedFree == null && data.claimedTiers) this.claimedFree = data.claimedTiers;
+    // A new season resets the pass. Coins, career stats and owned items stay.
+    if ((this.season || 0) !== SEASON_ID) {
+      this.xp = 0;
+      this.claimedTiers = 0; this.claimedFree = 0; this.claimedPremium = 0; this.passPremium = false;
+      this.season = SEASON_ID;
+      this.seasonReset = true;
+      if (local) this.save();
+    }
+  },
+  data() {
+    const out = {};
+    for (const k of SAVE_FIELDS) out[k] = this[k];
+    return out;
   },
   save() {
-    writeSave(JSON.stringify({
-      coins: this.coins, xp: this.xp, matches: this.matches, wins: this.wins,
-      kills: this.kills, damage: this.damage, bestPlace: this.bestPlace,
-      ownedSkins: this.ownedSkins, equipped: this.equipped,
-      ownedGliders: this.ownedGliders, glider: this.glider,
-      ownedPickaxes: this.ownedPickaxes, pickaxe: this.pickaxe,
-      claimedTiers: this.claimedTiers, titles: this.titles,
-      season: this.season, bossKills: this.bossKills,
-    }));
+    this.updatedAt = Date.now();
+    writeSave(JSON.stringify(this.data()));
+    if (typeof this.onSave === 'function') { try { this.onSave(this.data()); } catch (e) { /* offline */ } }
   },
   tier() {
     let t = 0;
@@ -195,6 +310,35 @@ export const profile = {
     const into = this.xp - TIER_START[t];
     const need = tierCost(t);
     return { into, need, pct: into / need };
+  },
+  // ---- ranked
+  rankIdx() {
+    let r = 0;
+    while (r < MAX_RANK && this.rankXp >= RANK_START[r + 1]) r++;
+    return r;
+  },
+  rank() { return RANKS[this.rankIdx()]; },
+  rankProgress() {
+    const r = this.rankIdx();
+    if (r >= MAX_RANK) return { into: 0, need: 0, pct: 1, max: true };
+    const into = this.rankXp - RANK_START[r];
+    const need = rankCost(r);
+    return { into, need, pct: into / need, max: false };
+  },
+  // Add rank xp and hand out every crystal reward for ranks reached.
+  addRankXp(n) {
+    const before = this.rankIdx();
+    this.rankXp = Math.min(RANK_TOTAL_XP, this.rankXp + Math.max(0, Math.round(n)));
+    const after = this.rankIdx();
+    const rewards = [];
+    while (this.rankClaimed < after) {
+      this.rankClaimed++;
+      const rw = RANK_REWARDS.find((x) => x.rank === this.rankClaimed);
+      if (!rw) continue;
+      for (const it of rw.items) if (grantItem(this, it.type, it.id)) rewards.push(it.label);
+      this.coins += rw.coins;
+    }
+    return { before, after, rewards };
   },
   skin() {
     return SKINS.find((s) => s.id === this.equipped) || SKINS[0];
@@ -232,55 +376,91 @@ export const profile = {
     if (this.ownItem(kind, id)) return { ok: false, reason: 'owned' };
     if (this.coins < item.price) return { ok: false, reason: 'coins', missing: item.price - this.coins };
     this.coins -= item.price;
-    if (kind === 'skin') this.ownedSkins.push(id);
-    else if (kind === 'glider') this.ownedGliders.push(id);
-    else if (kind === 'pickaxe') this.ownedPickaxes.push(id);
-    else return { ok: false, reason: 'kind' };
+    if (!grantItem(this, kind, id)) return { ok: false, reason: 'kind' };
     this.save();
     return { ok: true, spent: item.price };
   },
   ownSkin(id) {
     return this.ownedSkins.includes(id);
   },
-  equip(id) {
-    if (!this.ownSkin(id)) return false;
-    this.equipped = id;
+  equip(id) { return this.equipItem('skin', id); },
+  buySkin(id) { return this.buyItem('skin', id); },
+  // Unlock the premium track. Tiers already reached pay out right away.
+  buyPass() {
+    if (this.passPremium) return { ok: false, reason: 'owned' };
+    if (this.coins < PASS_PRICE) return { ok: false, reason: 'coins', missing: PASS_PRICE - this.coins };
+    this.coins -= PASS_PRICE;
+    this.passPremium = true;
+    const gained = this.grantUpToTier(this.tier());
     this.save();
-    return true;
+    return { ok: true, gained };
   },
-  buySkin(id) {
-    const skin = SKINS.find((s) => s.id === id);
-    if (!skin || !skin.price) return { ok: false, reason: 'not-for-sale' };
-    if (this.ownSkin(id)) return { ok: false, reason: 'owned' };
-    if (this.coins < skin.price) return { ok: false, reason: 'coins', missing: skin.price - this.coins };
-    this.coins -= skin.price;
-    this.ownedSkins.push(id);
-    this.save();
-    return { ok: true, spent: skin.price };
+  grantReward(reward, gained) {
+    if (!reward) return;
+    if (reward.type === 'coins') { this.coins += reward.amount; gained.coins += reward.amount; }
+    if (['skin', 'glider', 'pickaxe'].includes(reward.type) && grantItem(this, reward.type, reward.id)) gained.items.push(reward.label);
+    if (reward.type === 'skin') gained.skins.push(reward.id);
+    if (reward.type === 'title' && !this.titles.includes(reward.label)) this.titles.push(reward.label);
   },
   grantUpToTier(tier) {
-    const gained = { coins: 0, skins: [], titles: [] };
-    while (this.claimedTiers < tier) {
-      this.claimedTiers++;
-      const reward = TIER_REWARDS.find((r) => r.tier === this.claimedTiers);
-      if (!reward) continue;
-      if (reward.type === 'coins') { this.coins += reward.amount; gained.coins += reward.amount; }
-      if (reward.type === 'skin' && !this.ownedSkins.includes(reward.id)) { this.ownedSkins.push(reward.id); gained.skins.push(reward.id); }
-      if (reward.type === 'glider' && !this.ownedGliders.includes(reward.id)) this.ownedGliders.push(reward.id);
-      if (reward.type === 'pickaxe' && !this.ownedPickaxes.includes(reward.id)) this.ownedPickaxes.push(reward.id);
-      if (reward.type === 'title') this.titles.push(reward.label);
+    const gained = { coins: 0, skins: [], titles: [], items: [] };
+    while (this.claimedFree < tier) {
+      this.claimedFree++;
+      this.grantReward(FREE_PASS.find((r) => r.tier === this.claimedFree), gained);
     }
+    if (this.passPremium) {
+      while (this.claimedPremium < tier) {
+        this.claimedPremium++;
+        this.grantReward(PREMIUM_PASS.find((r) => r.tier === this.claimedPremium), gained);
+      }
+    }
+    this.claimedTiers = this.claimedFree;
     return gained;
   },
-  addMatch({ kills = 0, damage = 0, place = 100, teams = 100, won = false, seconds = 0, bossKill = false, guards = 0 }) {
+  // ---- daily challenges
+  ensureDay(day) {
+    if (!this.daily || this.daily.day !== day) {
+      this.daily = { day, accepted: [false, false, false, false], progress: {}, done: {} };
+    }
+    return this.daily;
+  },
+  addMatch({ kills = 0, damage = 0, place = 100, teams = 100, won = false, seconds = 0, bossKill = false, guards = 0, ranked = false, crowned = false, ev = null }) {
     const tierBefore = this.tier();
     const placementBonus = won ? 320 : place <= 3 ? 160 : place <= 10 ? 70 : 20;
     const coins = Math.round(kills * 28 + damage / 12 + placementBonus + (won ? 120 : 0) + (bossKill ? 150 : 0));
     // Season 1 pays out less xp per match and tiers cost more, so the pass
     // takes roughly four times as many matches as before.
-    const xp = Math.round(kills * 30 + (won ? 420 : place <= 3 ? 200 : place <= 10 ? 90 : 25)
+    let xp = Math.round(kills * 30 + (won ? 420 : place <= 3 ? 200 : place <= 10 ? 90 : 25)
       + seconds * 0.35 + (bossKill ? 250 : 0) + guards * 8);
     if (bossKill) this.bossKills = (this.bossKills || 0) + 1;
+
+    // Crowns: a win earns the Victory Crown, a win while wearing it is a
+    // Crown Victory. Losing a match loses the crown.
+    const crownVictory = won && crowned;
+    const gotCrown = won && !crowned;
+    const lostCrown = !won && crowned;
+    if (won) { this.crown = true; if (crownVictory) this.crownWins = (this.crownWins || 0) + 1; }
+    else this.crown = false;
+    if (crownVictory) xp += 200;
+
+    // Ranked matches and Crown Victories pay rank xp.
+    let rankXp = 0;
+    if (ranked) {
+      const frac = place / Math.max(1, teams);
+      rankXp = Math.round(kills * 30 + (won ? 400 : frac <= 0.05 ? 240 : frac <= 0.1 ? 160 : frac <= 0.25 ? 90 : frac <= 0.5 ? 40 : 10));
+      this.rankedMatches = (this.rankedMatches || 0) + 1;
+      if (won) this.rankedWins = (this.rankedWins || 0) + 1;
+    }
+    if (crownVictory) rankXp += CROWN_RANK_BONUS;
+    const rank = this.addRankXp(rankXp);
+    let challenges = { completed: [], rp: 0, rank: null };
+    if (ev) {
+      if (place <= 10) ev.top10 = 1;
+      if (place <= 5) ev.top5 = 1;
+      if (won) ev.wins = 1;
+      challenges = this.applyChallenges(ev);
+      if (challenges.rank) rank.rewards.push(...challenges.rank.rewards), rank.after = challenges.rank.after;
+    }
 
     this.coins += coins;
     this.xp = Math.min(PASS_TOTAL_XP, this.xp + xp);
@@ -293,8 +473,50 @@ export const profile = {
     const tierAfter = this.tier();
     const rewards = this.grantUpToTier(tierAfter);
     this.save();
-    return { coins, xp, tierBefore, tierAfter, rewards, teams };
+    return { coins, xp, tierBefore, tierAfter, rewards, teams, rankXp, rank, crownVictory, gotCrown, lostCrown, challenges };
   },
 };
 
-profile.load();
+// ---- daily challenges (quest givers)
+Object.assign(profile, {
+  dailyState(day = dayKey()) { return this.ensureDay(day); },
+  challengeList(day = dayKey()) {
+    const st = this.ensureDay(day);
+    return dailyChallenges(day).map((c) => ({
+      ...c,
+      accepted: !!st.accepted[c.npc],
+      progress: Math.min(c.target, st.progress[c.id] || 0),
+      done: !!st.done[c.id],
+    }));
+  },
+  acceptNpc(ni, day = dayKey()) {
+    const st = this.ensureDay(day);
+    if (st.accepted[ni]) return false;
+    st.accepted[ni] = true;
+    this.save();
+    return true;
+  },
+  // Live progress during a match, without saving.
+  liveChallenges(ev, day = dayKey()) {
+    return this.challengeList(day).filter((c) => c.accepted).map((c) => ({
+      ...c, live: Math.min(c.target, c.progress + (c.done ? 0 : evValue(ev, c.key))),
+    }));
+  },
+  // Bank a finished match's counters. Completed challenges pay rank xp.
+  applyChallenges(ev, day = dayKey()) {
+    const st = this.ensureDay(day);
+    const completed = [];
+    let rp = 0;
+    for (const c of dailyChallenges(day)) {
+      if (!st.accepted[c.npc] || st.done[c.id]) continue;
+      const v = evValue(ev, c.key);
+      if (!v) continue;
+      st.progress[c.id] = Math.min(c.target, (st.progress[c.id] || 0) + v);
+      if (st.progress[c.id] >= c.target) { st.done[c.id] = true; completed.push(c); rp += c.rp; }
+    }
+    const rank = rp ? this.addRankXp(rp) : null;
+    return { completed, rp, rank };
+  },
+});
+
+if (typeof document !== 'undefined') profile.load();

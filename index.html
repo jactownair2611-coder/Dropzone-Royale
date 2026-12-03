@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/style.css" />
+<script>window.__API_BASE__ = '__PORT_8130__';</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -82,9 +83,17 @@
   <div class="build-pill hidden" id="buildPill"><b>Build mode</b> Click to place a wall · <b>F</b> to exit</div>
   <div class="supply-pill hidden" id="supplyPill">Supply drop <b id="supplyDist">0 m</b></div>
   <div class="crosshair" id="crosshair"></div>
+  <div class="quest-track hidden" id="questTrack"></div>
+  <div class="quest-card hidden" id="questCard">
+    <div class="quest-card-head"><b id="questCardName">Sergeant Flint</b><span id="questCardRole">Combat</span></div>
+    <p id="questCardLine"></p>
+    <ul id="questCardList"></ul>
+    <small>Challenges accepted. Progress saves at the end of the match.</small>
+  </div>
+  <div class="net-pill hidden" id="netPill">Online · <span id="netServer">Server 1</span></div>
 
   <div class="hintbar" id="hintbar">
-    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>F build mode</span><span>Hold E revive</span><span>E enter car</span><span>Tab map</span><span>G ping</span><span>Esc pause</span>
+    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>F build mode</span><span>Hold E revive</span><span>E enter car</span><span>E talk to quest givers</span><span>Tab map</span><span>G ping</span><span>Esc pause</span>
   </div>
 
   <div class="debug" id="debug">FPS:60</div>
@@ -122,7 +131,13 @@
         </div>
       </div>
 
-      <div class="mode-label">Choose mode</div>
+      <div class="mode-head">
+        <div class="mode-label">Choose mode</div>
+        <div class="play-type" id="playType" role="group" aria-label="Match type">
+          <button class="active" data-type="casual">Casual</button>
+          <button data-type="ranked">Ranked</button>
+        </div>
+      </div>
       <div class="mode-row" id="modeRow">
         <button class="mode-card active" data-mode="solo">
           <span class="mode-name">Solo</span>
@@ -143,6 +158,7 @@
 
       <div class="menu-actions">
         <button id="playBtn" class="primary big">Deploy</button>
+        <button id="onlineBtn" class="ghost online-btn">Play online <small id="onlineTag">opens Fri 8:30 AM</small></button>
         <button id="howBtn" class="ghost">How to play</button>
       </div>
 
@@ -172,6 +188,18 @@
           <button id="lockerBtn" class="ghost small">Locker</button>
         </div>
       </div>
+      <button type="button" class="rank-mini" id="rankedBtn" aria-label="Open ranked">
+        <span class="rank-gem" id="rankGem" aria-hidden="true"></span>
+        <div class="rank-mini-body">
+          <div class="rank-mini-top"><b id="rankName">Rookie</b><span class="crown-tag hidden" id="crownTag">Crown</span></div>
+          <i class="track"><span id="rankFill"></span></i>
+          <small id="rankXp">0 / 300 rank xp</small>
+        </div>
+      </button>
+      <button type="button" class="quest-mini" id="questBtn" aria-label="Open daily challenges">
+        <div><b>Daily challenges</b><span id="questSummary">0 / 12</span></div>
+        <small id="questReset">New set in 0h</small>
+      </button>
       <div class="career">
         <div><b id="careerMatches">0</b><span>matches</span></div>
         <div><b id="careerWins">0</b><span>wins</span></div>
@@ -201,6 +229,10 @@
       <li><b>Revive</b> — in Duo and Squad, going down leaves you crawling. Hold <b>E</b> near a downed ally for 3.6 s.</li>
       <li><b>Survive</b> — press <b>H</b> to use a med kit, which restores health and shield and stacks up to 8. Stay inside the storm circle.</li>
       <li><b>Season 1</b> — Lava and his 7 guards hold the fortress in Magma Keep, in the Volcano. Beat him for mythic loot. Watch the map for supply drops full of gold weapons, and stay out of the lava.</li>
+      <li><b>Ranked</b> — switch the menu to <b>Ranked</b> for Solo, Duo or Squad. Placement and eliminations earn rank xp from Rookie to Crystal. A win gives you the gold Victory Crown, and winning again while wearing it is a <b>Crown Victory</b> worth bonus rank xp.</li>
+      <li><b>Daily challenges</b> — four quest givers stand around the island. Walk up and press <b>E</b> to take their three challenges each. All 12 reset every day at midnight and pay rank xp.</li>
+      <li><b>Battle pass</b> — every tier has a free reward and a premium reward. Buy the premium pass for 1800 coins to unlock the second path.</li>
+      <li><b>Online</b> — open <b>Play online</b> to sign in, pick one of four servers and play with real players and bots in the same match. Add friends by name, invite them to a party for Duo or Squad, and change your display name any time. Your progress saves to your account.</li>
     </ul>
     <button id="howClose" class="primary">Got it</button>
   </div>
@@ -224,6 +256,8 @@
       <button class="tab active" data-tab="shop">Shop</button>
       <button class="tab" data-tab="locker">Locker</button>
       <button class="tab" data-tab="pass">Battle pass</button>
+      <button class="tab" data-tab="ranked">Ranked</button>
+      <button class="tab" data-tab="quests">Challenges</button>
     </div>
     <p class="shop-msg" id="shopMsg"></p>
     <div id="panelShop">
@@ -245,7 +279,85 @@
     <div id="panelPass" class="hidden">
       <p class="pass-line">Tier <b id="passTier">1</b> · <span id="passXpBig">0 / 1240 xp</span></p>
       <div class="pass-bar"><span id="passFill"></span></div>
-      <div class="pass-track" id="passTrack"></div>
+      <div class="pass-buy" id="passBuy">
+        <div><b>Premium pass</b><span id="passBuyText">Unlock the premium reward path. Tiers you already reached pay out right away.</span></div>
+        <button id="buyPassBtn" class="primary small"><span class="coin" aria-hidden="true"></span>1800 · Buy pass</button>
+      </div>
+      <div class="pass-rows">
+        <div class="pass-row-labels"><span class="lbl free">Free</span><span class="lbl prem">Premium</span></div>
+        <div class="pass-track two" id="passTrack"></div>
+      </div>
+    </div>
+    <div id="panelRanked" class="hidden">
+      <div class="ranked-head">
+        <div class="rank-big"><span class="rank-gem big" id="rankGemBig"></span><div><b id="rankNameBig">Rookie</b><span id="rankXpBig">0 / 300 rank xp</span></div></div>
+        <ul class="ranked-rules">
+          <li>Play <b>Ranked</b> Solo, Duo or Squad to earn rank xp from placement and eliminations.</li>
+          <li>A win gives you the <b>Victory Crown</b>. Win again while wearing it for a <b>Crown Victory</b> and +300 rank xp. Losing a match drops the crown.</li>
+          <li>Daily challenges pay rank xp too. Every rank unlocks crystal gear, and Crystal unlocks the Champion set.</li>
+        </ul>
+      </div>
+      <div class="rank-ladder" id="rankLadder"></div>
+    </div>
+    <div id="panelQuests" class="hidden">
+      <p class="pass-line">Talk to the four quest givers in a match to take their challenges. <span id="questResetBig">New set in 0h</span></p>
+      <div class="quest-grid" id="questGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="onlineScreen" class="screen hidden">
+  <div class="pass-card online-card">
+    <header class="pass-head">
+      <div>
+        <h2>Play online</h2>
+        <p>Real players and bots in the same match, on four servers. Your progress saves to your account.</p>
+      </div>
+      <div class="pass-head-right"><button id="onlineClose" class="ghost small">Close</button></div>
+    </header>
+    <p class="shop-msg" id="onlineMsg"></p>
+    <div class="open-box" id="openBox"></div>
+    <section class="acct" id="acctOut">
+      <h3>Sign in or create an account</h3>
+      <form id="authForm" autocomplete="on">
+        <label>Username <input id="authUser" name="username" maxlength="16" autocomplete="username" required /></label>
+        <label>Password <input id="authPass" name="password" type="password" maxlength="100" autocomplete="current-password" required /></label>
+        <div class="acct-btns">
+          <button type="submit" class="primary small" data-kind="login">Sign in</button>
+          <button type="button" class="ghost small" id="registerBtn">Create account</button>
+        </div>
+      </form>
+      <p class="fine">Your coins, items, pass and rank on this device are copied to a new account.</p>
+    </section>
+    <section class="acct hidden" id="acctIn">
+      <div class="acct-row">
+        <span>Signed in as <b id="acctName">-</b></span>
+        <form id="nameForm" class="inline-form"><input id="nameInput" maxlength="16" placeholder="New display name" aria-label="New display name" /><button class="ghost small" type="submit">Change name</button></form>
+        <button class="ghost small" id="logoutBtn">Sign out</button>
+      </div>
+    </section>
+    <div class="online-grid hidden" id="onlineGrid">
+      <section>
+        <h3>Servers</h3>
+        <div class="server-list" id="serverList"></div>
+        <h3>Match</h3>
+        <div class="online-mode" id="onlineMode">
+          <button data-mode="solo">Solo</button><button data-mode="duo">Duo</button><button data-mode="squad">Squad</button>
+          <span class="sep"></span>
+          <button data-type="casual">Casual</button><button data-type="ranked">Ranked</button>
+        </div>
+        <div class="queue-box" id="queueBox"></div>
+        <div class="acct-btns"><button class="primary" id="findBtn">Find match</button><button class="ghost hidden" id="cancelQueueBtn">Cancel</button></div>
+      </section>
+      <section>
+        <h3>Party</h3>
+        <div id="partyBox" class="party-box"></div>
+        <div id="inviteBox"></div>
+        <h3>Friends</h3>
+        <form id="friendForm" class="inline-form"><input id="friendInput" maxlength="16" placeholder="Player name" aria-label="Player name" /><button class="ghost small" type="submit">Add friend</button></form>
+        <div id="requestBox"></div>
+        <div id="friendList" class="friend-list"></div>
+      </section>
     </div>
   </div>
 </div>
@@ -265,12 +377,15 @@
       <div><b id="endPlace">#1</b><span>placement</span></div>
       <div><b id="endDamage">0</b><span>damage</span></div>
     </div>
+    <div class="end-crown hidden" id="endCrown"></div>
     <div class="end-rewards">
       <div><span class="coin" aria-hidden="true"></span><b id="endCoins">0</b><span>coins</span></div>
       <div><b id="endXp">0</b><span>xp</span></div>
       <div class="hidden" id="bossBonus">Lava defeated</div>
       <div class="hidden" id="tierUp">Tier up</div>
+      <div class="hidden" id="endRank"></div>
     </div>
+    <ul class="end-quests hidden" id="endQuests"></ul>
     <div class="menu-actions">
       <button id="againBtn" class="primary">Play again</button>
       <button id="endMenuBtn" class="ghost">Main menu</button>
@@ -281,7 +396,7 @@
 <div id="pauseScreen" class="screen hidden">
   <div class="pause-card">
     <h2>Paused</h2>
-    <p>Storm, bots and bullets are frozen.</p>
+    <p id="pauseSub">Storm, bots and bullets are frozen.</p>
     <div class="menu-actions">
       <button id="resumeBtn" class="primary">Resume</button>
       <button id="quitBtn" class="ghost">Quit to menu</button>

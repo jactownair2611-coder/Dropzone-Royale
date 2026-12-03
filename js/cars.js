@@ -108,6 +108,7 @@ export class Car {
     actor.x = sp.x;
     actor.y = sp.y;
     actor.angle = this.angle;
+    if (actor.isHuman && actor !== game.player) game.toastFor(actor, i === 0 ? `Driving the ${this.name.toLowerCase()}` : `Riding the ${this.name.toLowerCase()}`);
     if (actor === game.player) {
       game.toast(i === 0 ? `Driving the ${this.name.toLowerCase()}` : `Riding the ${this.name.toLowerCase()}`);
       game.sfx.pickup(0);
@@ -160,7 +161,7 @@ export class Car {
     game.burst(this.x, this.y, '#3d3d3d', 24, 260, 1.2, 10);
     game.ring(this.x, this.y, '#ffb347', 90);
     game.sfx.shot('rpg', 0.9);
-    const close = dist(this.x, this.y, game.player.x, game.player.y) < 900;
+    const close = game.player && dist(this.x, this.y, game.player.x, game.player.y) < 900;
     if (close) game.shake(9);
     for (const a of game.actors) {
       if (!a.isBot || !a.alive) continue;
@@ -200,6 +201,8 @@ export class Car {
   advance(travel, dt, game) {
     const world = game.world;
     this.odo = (this.odo || 0) + Math.abs(travel);
+    const drv = this.seats[0];
+    if (drv && drv.ev) drv.ev.drive = (drv.ev.drive || 0) + Math.abs(travel) / 10;
     const hard = Math.abs(this.speed) > 160;
     let nx = this.x + Math.cos(this.angle) * travel;
     let ny = this.y + Math.sin(this.angle) * travel;

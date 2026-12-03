@@ -137,7 +137,7 @@ export class Actor {
     }
     this.toolActive = false;
     this.giveAmmo(w.def.ammo, w.def.mag * 2);
-    if (game && !this.isBot) game.toast(`${RARITIES[w.rarity].name} ${w.def.name}`);
+    if (game && !this.isBot) game.toastFor(this, `${RARITIES[w.rarity].name} ${w.def.name}`);
   }
 
   switchTo(i) {
@@ -229,7 +229,7 @@ export class Actor {
       this.bleed -= amount * 0.35;
       this.hitFlash = 0.16;
       if (from && from !== this) from.damage += amount;
-      game.damageNumber(this.x, this.y, Math.round(amount * 0.35), from === game.player);
+      game.damageNumber(this.x, this.y, Math.round(amount * 0.35), from === game.player, from);
       if (this.bleed <= 0) game.eliminate(this, from, 'bleed');
       return amount;
     }
@@ -245,7 +245,7 @@ export class Actor {
     }
     if (left > 0) this.hp -= left;
     if (from && from !== this) from.damage += amount;
-    game.damageNumber(this.x, this.y, Math.round(amount), from === game.player);
+    game.damageNumber(this.x, this.y, Math.round(amount), from === game.player, from);
     if (this.hp <= 0) {
       this.hp = 0;
       game.knockOrEliminate(this, from);
@@ -264,6 +264,7 @@ export class Actor {
   }
 
   applyHeal() {
+    if (this.ev) this.ev.heals = (this.ev.heals || 0) + 1;
     this.heals = Math.max(0, this.heals - 1);
     this.hp = Math.min(this.maxHp, this.hp + 45);
     this.shield = Math.min(this.maxShield, this.shield + 25);

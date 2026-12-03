@@ -271,6 +271,8 @@ export class World {
   }
 
   rr(a, b) { return a + this.rng() * (b - a); }
+  // Seeded pick, so every client builds the same island from one seed.
+  pk(arr) { return arr[(this.rng() * arr.length) | 0]; }
 
   setupBiomes() {
     const r = mulberry32(this.seed ^ 0x9e3779b9);
@@ -305,7 +307,7 @@ export class World {
     const side = opts.door ?? (this.rng() < 0.5 ? 's' : 'e');
     const wallColor = opts.wallColor || '#d9c7a3';
     const floorColor = opts.floorColor || '#c9a978';
-    const roofColor = opts.roofColor || pick(ROOF_COLORS);
+    const roofColor = opts.roofColor || this.pk(ROOF_COLORS);
     const b = {
       x: cx - w / 2, y: cy - h / 2, w, h, t, side, door, wallColor, floorColor, roofColor,
       kind: opts.kind || 'house', label: opts.label || '', biome: opts.biome || 'meadow',
@@ -354,7 +356,7 @@ export class World {
 
   addHouse(cx, cy, w, h, opts) {
     return this.addBuilding(cx, cy, w, h, {
-      roofColor: pick(ROOF_COLORS),
+      roofColor: this.pk(ROOF_COLORS),
       floorColor: '#c8a273',
       ...opts,
     });
@@ -454,7 +456,7 @@ export class World {
       if (this.nearLava(bx, by, 140)) continue;
       if (this.overlapsBuilding(bx - w / 2 - 50, by - h / 2 - 50, w + 100, h + 100)) continue;
       this.addHouse(bx, by, w, h, {
-        kind: big ? 'hall' : 'house', wallColor: pick(pal.walls), roofColor: pick(pal.roofs), floorColor: '#5a4740', biome: 'volcano',
+        kind: big ? 'hall' : 'house', wallColor: this.pk(pal.walls), roofColor: this.pk(pal.roofs), floorColor: '#5a4740', biome: 'volcano',
       });
       placed++;
     }
@@ -500,8 +502,8 @@ export class World {
         if (this.overlapsRoad(bx - w / 2 - 24, bz - h / 2 - 24, w + 48, h + 48)) continue;
         this.addHouse(bx, bz, w, h, {
           kind: big ? 'hall' : 'house',
-          wallColor: pick(pal ? pal.walls : HOUSE_COLORS),
-          roofColor: pick(pal ? pal.roofs : ROOF_COLORS),
+          wallColor: this.pk(pal ? pal.walls : HOUSE_COLORS),
+          roofColor: this.pk(pal ? pal.roofs : ROOF_COLORS),
           floorColor: '#c9a978',
           biome,
         });
@@ -521,7 +523,7 @@ export class World {
         const fb = this.biomeIdAt(bx, bz);
         const fp = BIOME_HOUSES[fb];
         this.addHouse(bx, bz, this.rr(110, 170), this.rr(100, 140), {
-          wallColor: pick(fp ? fp.walls : HOUSE_COLORS), roofColor: pick(fp ? fp.roofs : ROOF_COLORS), biome: fb,
+          wallColor: this.pk(fp ? fp.walls : HOUSE_COLORS), roofColor: this.pk(fp ? fp.roofs : ROOF_COLORS), biome: fb,
         });
         break;
       }
@@ -539,7 +541,7 @@ export class World {
         const w = 84, h = 44;
         this.crates.push({
           x, y: z, w, h, rot: this.rng() < 0.5 ? 0 : Math.PI / 2,
-          color: pick(['#c9563f', '#3f7fc9', '#5d9e58', '#d99a3a']),
+          color: this.pk(['#c9563f', '#3f7fc9', '#5d9e58', '#d99a3a']),
           x1: x - w / 2, y1: z - h / 2, x2: x + w / 2, y2: z + h / 2,
         });
         if (this.rng() < 0.55) this.lootSpots.push({ x: x + this.rr(-40, 40), y: z + this.rr(60, 80), indoor: false });
@@ -658,6 +660,7 @@ export class World {
       x, y, angle, c, s, hl, ht, hp: opts.hp ?? 320, maxHp: opts.hp ?? 320, owner: opts.owner || null,
       x1: x - ex, y1: y - ey, x2: x + ex, y2: y + ey, born: opts.time || 0,
     };
+    b.nid = opts.nid ?? (this._bid = (this._bid || 0) + 1);
     this.builds.push(b);
     this._gridPut('builds', b);
     return b;

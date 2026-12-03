@@ -28,6 +28,27 @@ python3 -m http.server 8000
 # then open http://localhost:8000
 ```
 
+For online play, run the game server, which also serves the client:
+
+```
+npm install
+npm start
+# then open http://localhost:8130
+```
+
+Settings come from environment variables: `PORT` (default 8130), `DATA_DIR` (account storage, default `./data`), `MP_OPEN_AT` (when matchmaking opens, default Friday, December 4, 2026 at 8:30 AM Eastern), `MP_OPEN_NOW=1` to open it immediately and `LOBBY_SECONDS` (how long a lobby waits for more players, default 20). `npm run build` copies the client into `dist/`.
+
+## Online play
+
+- Four game servers (Server 1 to 4), each running up to three matches at once in its own worker thread. The server runs the full simulation at 30 ticks a second and sends each player what is near them 15 times a second, so real players and bots share the same match. Bots fill every match to 100.
+- Accounts with a username and password. Your coins, items, pass, rank and challenges save to your account, so you pick up where you left off on any device. A new account starts with whatever progress is already on that device.
+- Change your display name at any time from the online screen.
+- Friends: add players by name, accept or decline requests and see who is online, in a queue or in a match.
+- Parties of up to four friends. Two players can queue Duo or Squad, three or four play Squad, and the party leader picks the server and mode. Teams with fewer than the full number of players are filled with bot team mates.
+- Casual and Ranked queues for Solo, Duo and Squad.
+- A player who disconnects or goes quiet for 25 seconds is handed over to a bot until they come back.
+- Progress is reported by the client, so this is built for playing with friends rather than as a cheat-proof competitive ladder.
+
 ## Controls
 
 | Input | Action |
@@ -96,11 +117,24 @@ When a player takes lethal damage while a team mate is still standing, they go d
 ## Progression
 
 - Coins and XP are awarded after every match from kills, damage, placement and survival time.
-- The Season 1 battle pass has 30 tiers of coin drops, badges, outfits, gliders and pickaxes, ending with the Lava outfit. Each tier costs more xp than the last.
+- The Season 1 battle pass has 30 tiers with two reward paths. The free path is open to everyone. The premium path costs 1800 coins, holds the outfits, gliders and pickaxes and ends with the Lava outfit, and buying it pays out every premium tier you have already reached. Each tier costs more xp than the last.
 - The shop sells seven outfits (300 to 1500), four gliders (250 to 1400) and four pickaxes (200 to 1200). Buying equips the item straight away.
 - The locker has Outfits, Gliders and Pickaxes tabs, shows every skin and item from both the pass and the shop, marks what you own and equips your pick. The outfit appears on the player, the squad panel and the results screen, and the glider and pickaxe appear in the air and in hand.
 - Career totals (matches, wins, kills, best placement) are kept alongside the pass.
-- Progress is kept in a small first-party cookie so it survives a reload, with an in-memory fallback when cookies are blocked. Nothing leaves the browser.
+- Progress is kept in local storage (with a cookie and in-memory fallback) so it survives a reload. When you sign in online it also saves to your account.
+
+## Ranked
+
+- Ranked versions of Solo, Duo and Squad, offline against bots or online. Bots in ranked matches play a little sharper as your rank goes up.
+- 17 ranks: Rookie, Bronze, Silver I and II, Gold I and II, Diamond I to III, Ruby I to III, Unreal I and II, Godly I and II and Crystal. Placement, eliminations and daily challenges earn rank xp.
+- A ranked win gives you the gold Victory Crown, shown above your head in matches. Winning again while wearing it is a Crown Victory worth +300 rank xp and +200 xp, which also counts toward your battle pass. Losing a match drops the crown. A few bots wear crowns too.
+- Every rank unlocks crystal gear: outfits, gliders and pickaxes with a sparkle, plus coins. Reaching Crystal unlocks the Champion Crystal outfit and Champion Crystal Pick.
+
+## Daily challenges
+
+- Four quest givers stand around the island in every match, each marked with a ! on the map. Walk up and press E to take their three challenges.
+- 12 challenges a day, such as eliminating players with an SMG, finding a legendary sniper, chopping trees, landing in a biome, searching supply drops or beating fortress guards. They change every day at midnight local time.
+- Completed challenges pay rank xp, and progress carries across matches until the reset.
 
 ## Features
 
@@ -127,13 +161,19 @@ js/main.js        input, fixed-timestep loop, HUD wiring, debug hooks
 js/game.js        match lifecycle, bus, storm, bullets, loot, eliminations
 js/cars.js        car types, driving physics, seats, damage and wrecks
 js/world.js       island generation, buildings, spatial grid, collision, line of sight
-js/meta.js        profile, coins, skins, gliders, pickaxes, battle pass tiers and rewards
+js/meta.js        profile, coins, skins, gliders, pickaxes, battle pass tracks, ranks and rewards
+js/challenges.js  quest givers and the daily challenge generator
+js/control.js     shared player input and actions, used by the browser and the server
+js/net.js         accounts, friends, parties and the online match client
 js/actors.js      player and bot state, weapons, damage, healing
 js/bots.js        bot AI: drop, squad cohesion, looting, gifting, combat, building, rotations
 js/render.js      chunked terrain, characters, effects, storm, minimap
 js/weapons.js     weapon table, rarities, ammo, gun art
 js/audio.js       procedural sound engine
 js/util.js        maths helpers
+server/index.js   accounts, friends, parties, matchmaking and the WebSocket gateway
+server/sim.js     authoritative match simulation, one worker per server
+server/build.js   copies the client into dist/
 ```
 
 ## Debug hooks
@@ -146,4 +186,3 @@ js/util.js        maths helpers
 - Throwables and wall upgrades.
 - More island layouts and a seeded map picker.
 - Weapon skins and emotes in the locker.
-- Daily challenges that feed extra coins into the pass.

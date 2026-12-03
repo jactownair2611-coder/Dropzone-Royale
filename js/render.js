@@ -3,6 +3,8 @@ import { drawGun, RARITIES } from './weapons.js';
 import { TEAM_COLORS } from './game.js';
 import { BIOMES } from './world.js';
 
+const QUEST_COLORS = ['#ffd23f', '#4cc9f0', '#7bc950', '#c79bff'];
+
 export class Renderer {
   constructor(canvas, mini) {
     this.canvas = canvas;
@@ -1062,6 +1064,10 @@ export class Renderer {
       if (a.x < view.x - 120 || a.x > view.x + view.w + 120 || a.y < view.y - 120 || a.y > view.y + view.h + 120) continue;
       list.push(a);
     }
+    for (const n of game.questNpcs || []) {
+      if (n.x < view.x - 120 || n.x > view.x + view.w + 120 || n.y < view.y - 120 || n.y > view.y + view.h + 120) continue;
+      list.push(n);
+    }
     for (const t of game.world.trees) {
       if (t.dead) continue;
       if (t.x < view.x - 90 || t.x > view.x + view.w + 90 || t.y < view.y - 90 || t.y > view.y + view.h + 90) continue;
@@ -1301,6 +1307,22 @@ export class Renderer {
       ctx.lineTo(20, -2);
       ctx.closePath();
       ctx.fill();
+    } else if (tool.shape === 'crystal') {
+      ctx.beginPath();
+      ctx.moveTo(10, -10);
+      ctx.lineTo(18, -24);
+      ctx.lineTo(30, -16);
+      ctx.lineTo(26, -2);
+      ctx.lineTo(18, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(18, -24);
+      ctx.lineTo(22, -12);
+      ctx.lineTo(30, -16);
+      ctx.closePath();
+      ctx.fill();
     } else if (tool.shape === 'hammer') {
       ctx.fillRect(15, -18, 12, 12);
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -1317,6 +1339,31 @@ export class Renderer {
     ctx.globalAlpha = 0.55;
     ctx.beginPath();
     ctx.arc(22, -10, 2.2, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawCrownShape(ctx, x, y, k, color, gem) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(36,27,58,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-10, 4);
+    ctx.lineTo(-11, -6);
+    ctx.lineTo(-5, -1);
+    ctx.lineTo(0, -9);
+    ctx.lineTo(5, -1);
+    ctx.lineTo(11, -6);
+    ctx.lineTo(10, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = gem;
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.2, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
@@ -1378,6 +1425,21 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(0, -28, 5, 0, TAU);
         ctx.fill();
+      } else if (gl.pattern === 'prism') {
+        ctx.fillStyle = gl.secondary;
+        ctx.globalAlpha = 0.75;
+        for (const dx of [-26, -9, 9, 26]) {
+          ctx.beginPath();
+          ctx.moveTo(dx, -40);
+          ctx.lineTo(dx + 7, -28);
+          ctx.lineTo(dx, -18);
+          ctx.lineTo(dx - 7, -28);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = gl.accent;
+        ctx.fillRect(-2, -42, 4, 26);
       } else if (gl.pattern === 'star') {
         ctx.fillStyle = gl.accent;
         ctx.beginPath();
@@ -1532,6 +1594,12 @@ export class Renderer {
       }
       ctx.fillStyle = 'rgba(255,210,63,0.75)';
       ctx.fillRect(hx - 9, hy - 2, 18, 2);
+    } else if (st.hat === 'tiara' || st.hat === 'crown') {
+      ctx.fillStyle = st.hair;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 12.9, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.fill();
+      this.drawCrownShape(ctx, hx, hy - 9, st.hat === 'crown' ? 1.15 : 0.8, st.hatColor, st.gem || '#ffffff');
     } else if (st.hat === 'helmet') {
       ctx.fillStyle = st.hatColor || '#5d6b4a';
       ctx.beginPath();
@@ -1575,6 +1643,34 @@ export class Renderer {
       ctx.lineTo(0, -42);
       ctx.closePath();
       ctx.fill();
+    }
+
+    if (st.crystal) {
+      const t = (game.time || 0) * 3 + (a.id || 0);
+      ctx.fillStyle = st.gem || '#ffffff';
+      for (let i = 0; i < 3; i++) {
+        const ang = t * 0.6 + (i * TAU) / 3;
+        const k = 0.5 + 0.5 * Math.sin(t * 2 + i * 2);
+        ctx.globalAlpha = 0.35 + 0.55 * k;
+        const px = Math.cos(ang) * 18, py = -6 + Math.sin(ang) * 14;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 4); ctx.lineTo(px + 1.5, py); ctx.lineTo(px, py + 4); ctx.lineTo(px - 1.5, py);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (a.crown && !falling) this.drawCrownShape(ctx, 0, a === game.player ? -58 : -66, 1, '#ffd23f', '#ff5a7a');
+    if (a.questNpc !== undefined) {
+      const bounce = Math.sin((game.time || 0) * 4) * 3;
+      ctx.fillStyle = QUEST_COLORS[a.questNpc % QUEST_COLORS.length];
+      ctx.beginPath();
+      ctx.arc(0, -78 + bounce, 11, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#241b3a';
+      ctx.font = '900 15px "Nunito", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', 0, -73 + bounce);
     }
 
     // Name + health.
@@ -1885,8 +1981,6 @@ export class Renderer {
 
     this.drawSeasonMarkers(ctx, game, scale, true);
 
-    this.drawSeasonMarkers(ctx, game, scale, false);
-
     const p = game.player;
     if (p.alive && p.state !== 'bus') {
       ctx.save();
@@ -1924,6 +2018,23 @@ export class Renderer {
         ctx.arc(0, 0, (9 + Math.sin(this.t * 5) * 2) * k, 0, TAU);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+    for (const n of game.questNpcs || []) {
+      ctx.save();
+      ctx.translate(n.x * scale, n.y * scale);
+      ctx.fillStyle = QUEST_COLORS[n.questNpc % QUEST_COLORS.length];
+      ctx.strokeStyle = '#241b3a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7 * k, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#241b3a';
+      ctx.font = `900 ${Math.round(11 * k)}px "Nunito", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 0.5);
       ctx.restore();
     }
     const boss = game.boss;
@@ -2009,6 +2120,7 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+    this.drawSeasonMarkers(ctx, game, scale, false);
 
     const p = game.player;
     if (p.alive && p.state !== 'bus') {

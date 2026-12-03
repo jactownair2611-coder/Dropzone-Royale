@@ -7,6 +7,10 @@ import { SKINS, GLIDERS, PICKAXES, LAVA_SKIN, GUARD_SKIN } from './meta.js';
 import { updateBot, updateNpc } from './bots.js';
 import { Car, rollCarType } from './cars.js';
 import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel, MYTHIC, LEGENDARY } from './weapons.js';
+import { QUEST_NPCS, WEAPON_CLASS, recordFind } from './challenges.js';
+import { mulberry32 } from './util.js';
+
+const NOOP_SFX = new Proxy({}, { get: () => () => {} });
 
 // Season 1: every phase runs about 20% longer for the bigger island.
 const STORM_PHASES = [
@@ -58,7 +62,10 @@ export const WOOD_PER_TREE = 30;
 
 export class Game {
   constructor(sfx) {
-    this.sfx = sfx;
+    this.sfx = sfx || NOOP_SFX;
+    this.humans = [];
+    this.questNpcs = [];
+    this.fx = [];
     this.world = null;
     this.actors = [];
     this.player = null;
@@ -90,9 +97,14 @@ export class Game {
 
   newMatch(mode = 'solo', presetSkin = null, opts = {}) {
     this.mode = mode;
+    this.netMode = false;
+    this.netAlive = null;
     const modeDef = MODES[mode] || MODES.solo;
     const teamSize = modeDef.teamSize;
-    this.world = new World();
+    this.world = new World(opts.seed);
+    this.ranked = !!opts.ranked;
+    this.rankIdx = opts.rankIdx || 0;
+    this.headless = !!opts.headless;
     this.time = 0;
     this.burstStats = {};
     this.over = false;
@@ -142,11 +154,35 @@ export class Game {
       team: 0, preset: presetSkin,
       glider: opts.glider || null, tool: opts.tool || null,
     });
+    p.isHuman = true;
+    p.ev = {};
+    p.crown = !!opts.crown;
     this.player = p;
-    this.actors.push(p);
+    this.humans = [p];
+    let idx = 1;
+    if (opts.headless) {
+      // Server match: the local "player" is an observer that never plays.
+      p.alive = false;
+      p.state = 'dead';
+      p.team = -1;
+      p.isHuman = false;
+      p.x = this.world.size / 2; p.y = this.world.size / 2;
+      this.humans = [];
+      (opts.humans || []).forEach((h, i) => {
+        const a = new Actor({
+          id: idx++, name: h.name, isBot: false, x: this.bus.x, y: this.bus.y,
+          team: h.team ?? i, preset: h.skin, glider: h.glider || null, tool: h.tool || null,
+        });
+        a.isHuman = true;
+        a.ev = {};
+        a.crown = !!h.crown;
+        a.netId = h.netId;
+        this.humans.push(a);
+        this.actors.push(a);
+      });
+    } else this.actors.push(p);
 
     // Allies fill the rest of the player's team, then enemy teams.
-    let idx = 1;
     const used = new Set();
     const nameFor = () => {
       let name = pick(BOT_NAMES);
@@ -162,6 +198,14 @@ export class Game {
         id: idx++, name: nameFor(), isBot: true, isAlly: ally, team, x: this.bus.x, y: this.bus.y,
         preset: presetSkin, glider: pick(GLIDERS), tool: pick(PICKAXES), skill: rollSkill(ally),
       });
+      // Ranked lobbies get tougher the higher your rank.
+      if (this.ranked && !ally && Math.random() < 0.15 + this.rankIdx * 0.04) {
+        const order = ['recruit', 'regular', 'veteran', 'elite'];
+        const at = order.indexOf(b.skill && b.skill.id);
+        if (at >= 0 && at < order.length - 1) b.skill = SKILLS[order[at + 1]];
+      }
+      // A few bots already won their last match and wear the crown.
+      if (Math.random() < (this.ranked ? 0.05 : 0.03)) b.crown = true;
       b.squadIndex = this.actors.filter((x) => x.team === team).length + 1;
       b.loadoutT = rand(1.5);
       b.jumpAt = jt;
@@ -210,9 +254,17 @@ export class Game {
       this.actors.push(b);
       return b;
     };
-    for (let i = 1; i < teamSize; i++) spawnBot(0, true);
-    for (let t = 1; t < teamCount; t++) {
-      for (let m = 0; m < teamSize; m++) spawnBot(t, false);
+    if (opts.headless) {
+      // Online: each human leads a team of bots; the rest are bot teams.
+      for (let t = 0; t < teamCount; t++) {
+        const have = this.actors.filter((a) => a.team === t).length;
+        for (let m = have; m < teamSize; m++) spawnBot(t, false);
+      }
+    } else {
+      for (let i = 1; i < teamSize; i++) spawnBot(0, true);
+      for (let t = 1; t < teamCount; t++) {
+        for (let m = 0; m < teamSize; m++) spawnBot(t, false);
+      }
     }
     // Like real lobbies, a few squads hot-drop the fortress to rush Lava
     // for the mythic guns. They jump where the bus passes closest to it.
@@ -286,8 +338,60 @@ export class Game {
     this.supply = SUPPLY_TIMES.map((t) => ({ at: t + rand(12, -12), done: false }));
     this.lavaT = 0;
     this.bossDown = false;
+    this.spawnQuestNpcs();
     this.buildItemGrid();
     this.itemGridT = 0.25;
+  }
+
+  // Four quest givers stand at landmarks spread around the island.
+  spawnQuestNpcs() {
+    this.questNpcs = [];
+    const r = mulberry32((this.world.seed ^ 0x51ed) >>> 0);
+    const pois = this.world.pois.filter((q) => !q.fortress && q.biome !== 'volcano');
+    const S = this.world.size;
+    const corners = [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]];
+    QUEST_NPCS.forEach((def, i) => {
+      const [fx, fy] = corners[i];
+      let best = null, bd = Infinity;
+      for (const q of pois) {
+        const d = dist(q.x, q.y, fx * S, fy * S) + r() * 400;
+        if (d < bd && !this.questNpcs.some((n) => n.poi === q)) { bd = d; best = q; }
+      }
+      const base = best || { x: fx * S, y: fy * S };
+      const spot = this.world.landClamp(base.x + (r() - 0.5) * 200, base.y + (r() - 0.5) * 200, 200);
+      const a = new Actor({ id: 5000 + i, name: def.name, isBot: true, x: spot.x, y: spot.y, team: -2, preset: def.skin });
+      a.questNpc = i;
+      a.quest = def;
+      a.poi = best;
+      a.state = 'ground';
+      a.alt = 0;
+      a.aim = r() * TAU;
+      a.weapons = [null, null, null, null, null];
+      this.questNpcs.push(a);
+    });
+  }
+
+  nearestQuestNpc(a, maxD = 90) {
+    let best = null, bd = maxD;
+    for (const n of this.questNpcs || []) {
+      const d = dist(a.x, a.y, n.x, n.y);
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+
+  updateQuestNpcs(dt) {
+    for (const n of this.questNpcs || []) {
+      n.walk += dt * 0.6;
+      // Turn to face the nearest human who walks up.
+      let near = null, bd = 260;
+      for (const h of this.humans) {
+        if (!h.alive) continue;
+        const d = dist(h.x, h.y, n.x, n.y);
+        if (d < bd) { bd = d; near = h; }
+      }
+      if (near) n.aim = angleTo(n.x, n.y, near.x, near.y);
+    }
   }
 
   // Lava and his 7 guards hold Magma Keep from the start of the match.
@@ -360,6 +464,7 @@ export class Game {
       if (!spot) continue;
       this.chests.push({ x: spot.x, y: spot.y, opened: false, bob: rand(TAU), supply: true, alt: SUPPLY_ALT });
       if (this.player.alive) this.toast('Supply drop incoming. Check the map');
+      for (const h of this.humans) if (h !== this.player && h.alive) this.toastFor(h, 'Supply drop incoming. Check the map');
       this.sfx.chest();
     }
     for (const c of this.chests) {
@@ -599,8 +704,9 @@ export class Game {
 
   // Squad marks: a move ping tells allies where to go, a danger ping warns
   // about a knocked team mate.
-  addPing(x, y, kind = 'move') {
+  addPing(x, y, kind = 'move', team = 0) {
     const ping = {
+      team,
       x: clamp(x, 120, this.world.size - 120),
       y: clamp(y, 120, this.world.size - 120),
       kind, t: 0, life: kind === 'danger' ? 7 : 9,
@@ -613,12 +719,27 @@ export class Game {
   shake(n) { this.cam.shake = Math.min(18, this.cam.shake + n); }
   crosshairKick(k) { this.crosshairPulse = Math.min(18, this.crosshairPulse + k * 2); }
   toast(text) { this.toastText = text; this.toastT = 1.8; }
+  // A message for one human: the local player sees a toast, online players
+  // get it in their next snapshot.
+  toastFor(a, text) {
+    if (!a) return;
+    if (a === this.player) this.toast(text);
+    else if (a.isHuman) (a.msgs || (a.msgs = [])).push(text);
+  }
+  // Challenge counters, kept for every human in the match.
+  track(a, key, n = 1) {
+    if (!a || !a.ev || !n) return;
+    a.ev[key] = (a.ev[key] || 0) + n;
+  }
 
-  damageNumber(x, y, n, mine) {
+  damageNumber(x, y, n, mine, from = null) {
+    if (this.headless) { this.fx.push(['d', Math.round(x), Math.round(y), n, from ? from.id : -1]); return; }
     this.damageNums.push({ x: x + rand(14, -14), y: y - 18, vy: -46, life: 0.85, text: String(n), mine });
   }
 
   burst(x, y, color, count = 8, speed = 180, life = 0.45, size = 4) {
+    // The server only records effects; clients near them draw the sparks.
+    if (this.headless) { this.fx.push(['b', Math.round(x), Math.round(y), color, count, speed, life, size]); return; }
     for (let i = 0; i < count; i++) {
       const a = rand(TAU);
       const sp = rand(speed, speed * 0.2);
@@ -630,6 +751,7 @@ export class Game {
   }
 
   ring(x, y, color = '#ffe9a8', r = 40) {
+    if (this.headless) { this.fx.push(['r', Math.round(x), Math.round(y), color, r]); return; }
     this.particles.push({ x, y, vx: 0, vy: 0, life: 0.3, maxLife: 0.3, color, size: r, kind: 'ring' });
   }
 
@@ -655,6 +777,7 @@ export class Game {
   }
 
   aliveTeams() {
+    if (this.netMode) return this.netTeams || 1;
     const teams = new Set();
     for (const a of this.actors) if (a.alive && !a.npc) teams.add(a.team);
     return teams.size;
@@ -696,9 +819,9 @@ export class Game {
       const p = this.bus.path;
       this.bus.x = lerp(p.sx, p.ex, f);
       this.bus.y = lerp(p.sy, p.ey, f);
-      if (this.player.state === 'bus') { this.player.x = this.bus.x; this.player.y = this.bus.y; }
-    } else if (this.player.state === 'bus') {
-      this.dropFromBus(this.player);
+      for (const h of this.humans) if (h.state === 'bus') { h.x = this.bus.x; h.y = this.bus.y; }
+    } else {
+      for (const h of this.humans) if (h.state === 'bus' && h.alive) this.dropFromBus(h);
     }
 
     for (const a of this.actors) {
@@ -717,6 +840,11 @@ export class Game {
           a.state = 'ground';
           this.world.collide(a, a.r);
           if (a === this.player) this.sfx.pickup(1);
+          if (a.ev && !a.landedOnce) {
+            a.landedOnce = true;
+            const bio = this.world.biomeAt ? this.world.biomeAt(a.x, a.y) : null;
+            if (bio) this.track(a, `land:${bio.id}`);
+          }
         }
         if (a.isBot) updateBot(a, this, dt);
         continue;
@@ -739,6 +867,7 @@ export class Game {
     this.updateLava(dt);
     this.updateSupply(dt);
     this.updateEffects(dt);
+    this.updateQuestNpcs(dt);
 
     let target = this.player;
     if (!this.player.alive || this.playerDead) {
@@ -753,6 +882,11 @@ export class Game {
     this.cam.shake *= Math.pow(0.02, dt);
 
     const teamsLeft = this.aliveTeams();
+    if (this.headless) {
+      if (teamsLeft <= 1 || !this.humans.some((h) => h.alive)) this.over = true;
+      if (this.toastT > 0) this.toastT -= dt;
+      return;
+    }
     if (this.player.alive && teamsLeft === 1) {
       this.over = true;
       this.won = true;
@@ -810,7 +944,7 @@ export class Game {
           this.explode(hit.x, hit.y, b.blast, b.damage, b.owner);
         } else if (hit.actor) {
           const falloff = b.weapon?.pellets > 1 ? clamp(1 - dist(b.x, b.y, hit.actor.x, hit.actor.y) / 700, 0.5, 1) : 1;
-          hit.actor.takeDamage(b.damage * falloff, b.owner, this);
+          this.hitWith(hit.actor, b.damage * falloff, b.owner, b.weapon);
           this.burst(hit.x, hit.y, '#ffd9a0', 5, 150, 0.3, 3);
           if (b.owner === this.player) this.sfx.hit();
         } else {
@@ -820,6 +954,19 @@ export class Game {
       }
     }
     this.bullets = this.bullets.filter((b) => !b.dead);
+  }
+
+  // Damage from a gun, with challenge counters for the shooter.
+  hitWith(victim, amount, owner, weaponDef) {
+    const cls = weaponDef ? WEAPON_CLASS[weaponDef.id] : null;
+    if (owner && owner.ev) {
+      if (victim.boss) this.track(owner, 'bossDmg', Math.round(amount));
+      else if (!victim.npc && victim.team !== owner.team && victim.alive) {
+        if (cls) this.track(owner, `dmg:${cls}`, Math.round(amount));
+      }
+      owner._killCls = cls;
+    }
+    victim.takeDamage(amount, owner, this);
   }
 
   // Shots land on car bodies, which shields whoever is inside.
@@ -852,7 +999,14 @@ export class Game {
       const d = dist(x, y, a.x, a.y);
       if (d < blast) {
         const dmg = damage * (1 - d / blast) * 0.9;
-        if (dmg > 1) a.takeDamage(dmg, owner, this);
+        if (dmg > 1) {
+          if (owner && owner.ev) {
+            if (a.boss) this.track(owner, 'bossDmg', Math.round(dmg));
+            else if (!a.npc && a.team !== owner.team) this.track(owner, 'dmg:explosive', Math.round(dmg));
+            owner._killCls = 'explosive';
+          }
+          a.takeDamage(dmg, owner, this);
+        }
       }
     }
     for (const car of this.cars) {
@@ -895,6 +1049,7 @@ export class Game {
       if (s.timer <= 0) {
         s.phase++;
         s.state = 'wait';
+        for (const h of this.humans) if (h.alive) this.track(h, 'storms');
         const next = STORM_PHASES[s.phase + 1];
         s.timer = next ? next.wait : 9999;
         s.dps = STORM_PHASES[s.phase].dps;
@@ -922,6 +1077,7 @@ export class Game {
         }
       }
     }
+    if (this.headless) return;
     const inStorm = this.player.alive && dist(this.player.x, this.player.y, s.cx, s.cy) > s.radius;
     this.sfx.setStorm(inStorm ? 1 : 0.25);
   }
@@ -1005,18 +1161,18 @@ export class Game {
         a.toolActive = false;
         a.giveAmmo(it.weap.def.ammo, it.weap.def.mag * 2);
         it.taken = true;
-        if (!a.isBot) { this.sfx.pickup(it.weap.rarity); this.toast(weaponLabel(it.weap)); }
+        if (!a.isBot) { recordFind(a.ev, it.weap); this.sfx.pickup(it.weap.rarity); this.toastFor(a, weaponLabel(it.weap)); }
       } else if (it.kind === 'ammo') {
         a.giveAmmo(it.ammo, it.amount);
         it.taken = true;
-        if (!a.isBot) { this.sfx.pickup(0); this.toast(`+${it.amount} ${AMMO[it.ammo].name}`); }
+        if (!a.isBot) { this.sfx.pickup(0); this.toastFor(a, `+${it.amount} ${AMMO[it.ammo].name}`); }
       } else if (it.kind === 'heal') {
         if (a.heals >= HEAL_STACK) continue;
         a.heals = Math.min(HEAL_STACK, a.heals + (it.amount || 1));
         it.taken = true;
         if (!a.isBot) {
           this.sfx.pickup(1);
-          this.toast(`Med kit x${it.amount || 1}`);
+          this.toastFor(a, `Med kit x${it.amount || 1}`);
         }
       }
     }
@@ -1033,8 +1189,9 @@ export class Game {
   }
 
   // Press E to take one item. Returns a short label for the toast, or null.
-  playerPickup() {
-    const p = this.player;
+  playerPickup() { return this.pickupBy(this.player); }
+
+  pickupBy(p) {
     if (!p.alive || p.downed || p.state !== 'ground') return null;
     const it = this.nearestItem(p.x, p.y, 58);
     if (!it) return null;
@@ -1050,6 +1207,7 @@ export class Game {
       }
       p.giveAmmo(it.weap.def.ammo, it.weap.def.mag * 2);
       it.taken = true;
+      recordFind(p.ev, it.weap);
       this.sfx.pickup(it.weap.rarity);
       return weaponLabel(it.weap);
     }
@@ -1114,7 +1272,7 @@ export class Game {
     const n = Math.min(amount, a.heals, HEAL_STACK - (target.heals || 0));
     a.heals -= n;
     target.heals = (target.heals || 0) + n;
-    if (target === this.player) this.toast(`Mate shared a med kit x${n}`);
+    this.toastFor(target, `Mate shared a med kit x${n}`);
     return true;
   }
 
@@ -1145,11 +1303,13 @@ export class Game {
       if (tree.hp <= 0) {
         tree.dead = true;
         tree.hitT = 0;
+        (this.treeDeaths || (this.treeDeaths = [])).push(tree);
         a.wood = Math.min(100, a.wood + WOOD_PER_TREE);
         this.ring(tree.x, tree.y, '#7bc950', tree.r);
         this.burst(tree.x, tree.y, '#7a4a2b', 14, 190, 0.6, 4);
         this.burst(tree.x, tree.y, '#e3cfa4', 10, 160, 0.5, 3);
-        if (a === this.player) this.toast(`+${WOOD_PER_TREE} wood`);
+        this.toastFor(a, `+${WOOD_PER_TREE} wood`);
+        this.track(a, 'trees');
       }
       hit = true;
     }
@@ -1197,6 +1357,7 @@ export class Game {
     }
     this.burst(pv.x, pv.y, '#c89b62', 10, 120, 0.4, 3);
     a.lastBuildT = this.time;
+    this.track(a, 'walls');
     return wall;
   }
 
@@ -1243,7 +1404,8 @@ export class Game {
       }
       this.burst(c.x, c.y, '#ffb830', 24, 260, 0.6, 5);
       this.ring(c.x, c.y, '#ffb830', 60);
-      if (a === this.player) this.toast('Supply drop: legendary weapons');
+      this.toastFor(a, 'Supply drop: legendary weapons');
+      this.track(a, 'supply');
       return;
     }
     for (let i = 0; i < 3; i++) {
@@ -1261,7 +1423,8 @@ export class Game {
       }
     }
     this.burst(c.x, c.y, '#ffd23f', 14, 210, 0.5, 4);
-    if (a === this.player) this.toast('Chest opened');
+    this.toastFor(a, 'Chest opened');
+    this.track(a, 'chests');
   }
 
   knockOrEliminate(victim, from, cause = 'shot') {
@@ -1275,7 +1438,7 @@ export class Game {
     }
     if (victim.car) this.exitCar(victim);
     victim.downed = true;
-    if (victim.team === this.player.team && victim !== this.player) this.addPing(victim.x, victim.y, 'danger');
+    if (!this.headless && victim.team === this.player.team && victim !== this.player) this.addPing(victim.x, victim.y, 'danger');
     victim.bleed = 45;
     victim.hp = 0;
     victim.healT = 0;
@@ -1294,6 +1457,9 @@ export class Game {
     } else if (from === this.player) {
       this.toast(`Knocked down ${victim.name}`);
       this.sfx.hit();
+    } else {
+      this.toastFor(victim, 'Knocked down. A teammate can revive you');
+      this.toastFor(from, `Knocked down ${victim.name}`);
     }
   }
 
@@ -1317,8 +1483,8 @@ export class Game {
       reviver.reviving = null;
       this.burst(target.x, target.y, '#3ddc84', 16, 200, 0.5, 4);
       if (target === this.player || reviver === this.player) this.sfx.heal();
-      if (reviver === this.player) { this.toast(`Revived ${target.name}`); reviver.revives = (reviver.revives || 0) + 1; }
-      if (target === this.player) this.toast('Back on your feet');
+      if (!reviver.isBot) { this.toastFor(reviver, `Revived ${target.name}`); reviver.revives = (reviver.revives || 0) + 1; this.track(reviver, 'revives'); }
+      this.toastFor(target, 'Back on your feet');
       return true;
     }
     return false;
@@ -1341,9 +1507,16 @@ export class Game {
       this.eliminateNpc(victim, killer);
       return;
     }
-    if (killer && killer !== victim && killer.team !== victim.team) killer.kills++;
+    if (killer && killer !== victim && killer.team !== victim.team) {
+      killer.kills++;
+      if (killer.ev) {
+        this.track(killer, 'kills');
+        if (killer._killCls && cause !== 'bleed') this.track(killer, `kill:${killer._killCls}`);
+      }
+    }
     if (victim === this.player) { this.sfx.lose(); this.shake(14); }
     else if (killer === this.player) { this.sfx.kill(); this.toast(`Eliminated ${victim.name}`); }
+    else if (killer && killer.isHuman) this.toastFor(killer, `Eliminated ${victim.name}`);
 
     for (const w of victim.weapons) {
       if (!w) continue;
@@ -1359,7 +1532,7 @@ export class Game {
     if (victim === this.player) {
       this.spectate = killer && killer.alive ? killer : this.pickSpectate();
       if (!victim.place) victim.place = Math.max(1, this.aliveTeams());
-    }
+    } else if (victim.isHuman && !victim.place) victim.place = Math.max(1, this.aliveTeams());
 
     // Team wipe and placement.
     const remaining = this.actors.filter((a) => a.team === victim.team && a.alive).length;
@@ -1396,13 +1569,35 @@ export class Game {
       this.items.push({ kind: 'ammo', x: victim.x, y: victim.y + 22, ammo: w ? w.def.ammo : 'light', amount: 30, bob: rand(TAU) });
       if (Math.random() < 0.35) this.items.push({ kind: 'heal', x: victim.x + 22, y: victim.y, amount: 1, bob: rand(TAU) });
       if (killer) killer.guardKills = (killer.guardKills || 0) + 1;
+      this.track(killer, 'guards');
       if (killer === this.player) { this.sfx.kill(); this.toast(`Took down ${victim.name}`); }
+      else this.toastFor(killer, `Took down ${victim.name}`);
     }
     victim.weapons = [null, null, null, null, null];
     this.killfeed.push({
       killer: killer ? killer.name : 'Lava pool', victim: victim.name, life: victim.boss ? 9 : 5,
       mine: killer === this.player, cause: killer ? killer.name : 'the lava', boss: !!victim.boss,
     });
+  }
+
+  // Match summary for one human (the local player by default).
+  resultFor(p, place) {
+    const won = p.alive && this.aliveTeams() <= 1;
+    return {
+      mode: this.mode,
+      place: won ? 1 : (p.place || place || this.aliveTeams() + 1),
+      teams: this.teams,
+      kills: p.kills,
+      damage: Math.round(p.damage),
+      won,
+      seconds: Math.round(this.time),
+      revives: p.revives || 0,
+      bossKill: !!p.bossKill,
+      guards: p.guardKills || 0,
+      ranked: this.ranked,
+      crowned: !!p.crown,
+      ev: { ...(p.ev || {}) },
+    };
   }
 
   finishMatch(place) {
@@ -1421,6 +1616,9 @@ export class Game {
       revives: p.revives || 0,
       bossKill: !!p.bossKill,
       guards: p.guardKills || 0,
+      ranked: this.ranked,
+      crowned: !!p.crown,
+      ev: { ...(p.ev || {}) },
     };
     return this.result;
   }
@@ -1436,7 +1634,7 @@ export class Game {
   }
 
   // Players left: the boss and his guards are not counted.
-  aliveCount() { return this.actors.filter((a) => a.alive && !a.npc).length; }
+  aliveCount() { return this.netMode ? this.netAlive : this.actors.filter((a) => a.alive && !a.npc).length; }
   stormLabel() { return formatTime(this.storm.timer); }
 }
 
