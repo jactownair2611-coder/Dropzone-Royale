@@ -9,12 +9,19 @@ import { SKINS, GLIDERS, PICKAXES } from './meta.js';
 import { QUEST_NPCS } from './challenges.js';
 import { clamp, lerp, rand, TAU } from './util.js';
 
-// Set by index.html. When the page is served by the game server itself the
-// placeholder is left as is and the API lives on the same origin.
-const FALLBACK_API = '';
+// Set by index.html. On the published site it points at the bundled server.
+// When the game runs from a local server (npm start) the API is on the same
+// origin; anywhere else (GitHub Pages, opening the file directly) it uses the
+// live servers at dropzoneroyale.pplx.app.
+const LIVE_API = 'https://dropzoneroyale.pplx.app/port/8130';
+function fallbackApi() {
+  if (typeof location === 'undefined') return '';
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  return local && location.protocol.startsWith('http') ? '' : LIVE_API;
+}
 function apiBase() {
   const b = typeof window !== 'undefined' ? window.__API_BASE__ : '';
-  if (!b || b.startsWith('__PORT_')) return FALLBACK_API;
+  if (!b || b.startsWith('__PORT_')) return fallbackApi();
   return b.replace(/\/$/, '');
 }
 const TOKEN_KEY = 'dzr-token';
