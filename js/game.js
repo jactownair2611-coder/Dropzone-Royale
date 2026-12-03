@@ -23,7 +23,7 @@ const STORM_PHASES = [
 // The Volcano boss and the guards in his fortress share a team that never
 // counts toward players left, placement or the win check.
 export const BOSS_TEAM = 999;
-export const HENCHMEN = 15;
+export const HENCHMEN = 7;
 // Supply drops: five crates per match, each carrying only legendary guns.
 const SUPPLY_TIMES = [115, 190, 265, 345, 430];
 const SUPPLY_ALT = 620;
@@ -238,7 +238,7 @@ export class Game {
     this.itemGridT = 0.25;
   }
 
-  // Lava and his 15 guards hold Magma Keep from the start of the match.
+  // Lava and his 7 guards hold Magma Keep from the start of the match.
   spawnFortress(startId) {
     const f = this.world.fortress;
     this.boss = null;
@@ -269,8 +269,10 @@ export class Game {
     this.actors.push(boss);
     this.npcs.push(boss);
     const guns = ['ar', 'ar', 'smg', 'cinder', 'shotgun', 'burst', 'drum'];
+    // Spread the guards out: two at the keep, one at each gate, one in the yard.
+    const order = [0, 1, 5, 6, 7, 8, 2, 3, 4, 9, 10, 11, 12, 13, 14];
     for (let i = 0; i < HENCHMEN; i++) {
-      const post = f.posts[i % f.posts.length];
+      const post = f.posts[order[i % order.length] % f.posts.length];
       const g = new Actor({
         id: id++, name: `Guard ${i + 1}`, isBot: true, team: BOSS_TEAM, x: post.x, y: post.y,
         preset: GUARD_SKIN, skill: SKILLS.regular, glider: GLIDERS[0], tool: PICKAXES[0],
@@ -279,7 +281,7 @@ export class Game {
       g.henchman = true;
       g.state = 'ground';
       g.maxHp = 100; g.hp = 100;
-      g.maxShield = 100; g.shield = 100;
+      g.maxShield = 0; g.shield = 0;
       g.speed = 178;
       g.dmgMult = 0.4;
       const gun = makeWeapon(guns[i % guns.length], randInt(1, 2));

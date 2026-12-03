@@ -10,7 +10,7 @@ This is an original game. It is not a copy of, and is not affiliated with, any o
 - The Volcano: a new biome on the east side with ash ground, charred trees and lava pools that burn anyone standing in them.
 - Magma Keep: a large town around a stone fortress with four gates, corner towers, barracks and a central keep.
 - Boss Lava holds the keep with 100 shield and 200 health, a mythic sniper and a mythic pistol. Beat him and he drops both mythic guns, a med kit and ammo. A boss bar appears when you get close.
-- Fifteen guards (100 shield, 100 health) hold posts around the fortress, call each other in when one is attacked and fall back to their posts. Lava and his guards never count toward the players-left number and do not block a Victory.
+- Seven guards (100 health, no shield) hold posts around the fortress, call each other in when one is attacked and fall back to their posts. Lava and his guards never count toward the players-left number and do not block a Victory.
 - Supply drops: five crates parachute in over the match at spots inside the storm, with a beacon, a landing ring, map markers and a distance readout. Each one holds three gold (legendary) weapons. Bots go for them too.
 - Four new weapons: Flamethrower, Heavy Sniper, Drum Shotgun and Cinder SMG.
 - New Mythic rarity, only from the boss.
