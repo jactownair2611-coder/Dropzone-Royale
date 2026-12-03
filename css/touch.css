@@ -1,0 +1,60 @@
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body.touch, body.touch canvas { touch-action: none; -webkit-user-select: none; user-select: none; }
+
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+#touch.hidden, #rotate.hidden { display: none; }
+
+.tbtn {
+  position: absolute; pointer-events: auto;
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.55);
+  background: rgba(30,24,40,.55); color: #fff;
+  font: 800 13px Nunito, sans-serif;
+  touch-action: none;
+}
+.tbtn.down { background: rgba(255,210,63,.75); color: #2a1e22; transform: scale(.94); }
+.tbtn.big { width: 72px; height: 72px; font-size: 22px; }
+
+.tbtn[data-id="use"]    { right: calc(14px + env(safe-area-inset-right)); bottom: 110px; }
+.tbtn[data-id="jump"]   { right: calc(96px + env(safe-area-inset-right)); bottom: 150px; }
+.tbtn[data-id="reload"] { right: calc(96px + env(safe-area-inset-right)); bottom: 82px; }
+.tbtn[data-id="heal"]   { right: calc(14px + env(safe-area-inset-right)); bottom: 194px; }
+.tbtn[data-id="build"]  { right: calc(168px + env(safe-area-inset-right)); bottom: 110px; }
+.tbtn[data-id="tool"]   { right: calc(168px + env(safe-area-inset-right)); bottom: 178px; }
+.tbtn[data-id="drop"]   { right: calc(14px + env(safe-area-inset-right)); bottom: 270px; width: 44px; height: 44px; }
+
+.tbtn.top { top: calc(10px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 12px; }
+.tbtn[data-id="pause"] { right: calc(10px + env(safe-area-inset-right)); }
+.tbtn[data-id="map"]   { right: calc(64px + env(safe-area-inset-right)); }
+.tbtn[data-id="ping"]  { right: calc(118px + env(safe-area-inset-right)); }
+
+.stick-base {
+  position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px;
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.08);
+}
+.stick-base.hidden { display: none; }
+.stick-knob {
+  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255,255,255,.45); transform: translate(-50%, -50%);
+}
+
+body.touch #weaponbar { pointer-events: auto; }
+body.touch #weaponbar .slot { min-width: 48px; min-height: 44px; }
+body.touch #weaponbar .key,
+body.touch #hintbar,
+body.touch #debug,
+body.touch .bigmap-hint { display: none; }
+
+#rotate {
+  position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+  background: rgba(20,14,28,.92); color: #fff; font: 800 20px Nunito, sans-serif; text-align: center; padding: 24px;
+}
+@media (orientation: portrait) { body.touch #rotate:not(.hidden) { display: flex; } }
+
+@media (max-width: 820px), (max-height: 500px) {
+  #menu, .screen { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .menu-shell.s1 { grid-template-columns: 1fr !important; }
+  .mode-row { flex-wrap: wrap; }
+  .pass-card, .end-card, .how-card { max-height: 100dvh; overflow-y: auto; }
+  button { min-height: 40px; }
+}
