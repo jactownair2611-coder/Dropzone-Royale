@@ -899,3 +899,6 @@ button.tiny { padding: 4px 9px; font-size: 11px; border-radius: 8px; }
 .menu-side .career div { padding: 6px 4px; }
 .menu-side .career b { font-size: 17px; }
 .menu-side .career span { font-size: 8px; letter-spacing: 0.04em; }
+
+/* keep the fixed footer from overlapping a tall menu card */
+@media (max-height: 980px) { .menu-foot { display: none; } }
