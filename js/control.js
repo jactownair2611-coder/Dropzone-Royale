@@ -114,7 +114,22 @@ export function humanAction(game, p, act) {
     if (p.equipTool() && p.tool) game.toastFor(p, p.tool.name);
     return null;
   }
-  if (k === 'heal') { if (p.startHeal()) game.toastFor(p, 'Using med kit'); return null; }
+  if (k === 'heal') { if (p.startHeal('medkit')) game.toastFor(p, 'Using med kit'); return null; }
+  if (k === 'bandage') {
+    if (p.startHeal('bandage')) game.toastFor(p, 'Wrapping bandages');
+    else if (p.bandages <= 0) game.toastFor(p, 'No bandages');
+    return null;
+  }
+  if (k === 'smallpot') {
+    if (p.startHeal('small')) game.toastFor(p, 'Sipping a small shield');
+    else if (p.smallPots <= 0) game.toastFor(p, 'No small shield pots');
+    return null;
+  }
+  if (k === 'bigpot') {
+    if (p.startHeal('big')) game.toastFor(p, 'Sipping a big shield');
+    else if (p.bigPots <= 0) game.toastFor(p, 'No big shield pots');
+    return null;
+  }
   if (k === 'drop') {
     const w = game.dropWeapon(p);
     if (w) game.toastFor(p, `Dropped ${RARITIES[w.rarity].name} ${w.def.name}`);

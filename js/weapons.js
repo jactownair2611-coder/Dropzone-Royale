@@ -105,6 +105,32 @@ export const WEAPONS = {
     spread: 0.05, speed: 1900, reload: 1.9, auto: true, len: 36, kick: 0.9,
     pellets: 1, rarityBase: 1, range: 600, sound: 'smg', season: 1,
   },
+  // ---- Season 2: Agents
+  crossbow: {
+    id: 'crossbow', name: 'Crossbow', ammo: 'heavy', damage: 92, rpm: 52, mag: 1,
+    spread: 0.006, speed: 2500, reload: 2.3, auto: false, len: 52, kick: 3.6,
+    pellets: 1, rarityBase: 2, range: 1300, sound: 'sniper', season: 2, bolt: true,
+  },
+  hypershot: {
+    id: 'hypershot', name: 'Hyper Shotgun', ammo: 'shells', damage: 9, rpm: 95, mag: 8,
+    spread: 0.14, speed: 1620, reload: 2.1, auto: false, len: 44, kick: 3.1,
+    pellets: 10, rarityBase: 1, range: 360, sound: 'shotgun', season: 2,
+  },
+  car: {
+    id: 'car', name: 'Compact Assault Rifle', ammo: 'light', damage: 18, rpm: 640, mag: 24,
+    spread: 0.045, speed: 2100, reload: 1.8, auto: true, len: 40, kick: 1.1,
+    pellets: 1, rarityBase: 1, range: 720, sound: 'ar', season: 2,
+  },
+  dhsmg: {
+    id: 'dhsmg', name: 'Dual Hyper SMGs', ammo: 'light', damage: 11, rpm: 1260, mag: 60,
+    spread: 0.072, speed: 1900, reload: 2.4, auto: true, len: 36, kick: 0.8,
+    pellets: 1, rarityBase: 2, range: 580, sound: 'smg', season: 2, dual: true,
+  },
+  vsniper: {
+    id: 'vsniper', name: 'Vector Sniper', ammo: 'heavy', damage: 88, rpm: 38, mag: 4,
+    spread: 0.005, speed: 3600, reload: 2.7, auto: false, len: 60, kick: 4.4,
+    pellets: 1, rarityBase: 2, range: 1500, sound: 'sniper', season: 2,
+  },
   launcher: {
     id: 'launcher', name: 'Grenade Launcher', ammo: 'rockets', damage: 85, rpm: 45, mag: 4,
     spread: 0.02, speed: 820, reload: 3.0, auto: false, len: 46, kick: 3.6,
@@ -258,6 +284,38 @@ export function drawGun(ctx, w, scale = 1, flash = 0) {
     body(6, 2, 6, 10, '#ff6a2a');
     body(-7, -3, 8, 6, rar.color);
     body(10, -7, 8, 3, '#ff9f43');
+  } else if (d.id === 'crossbow') {
+    body(0, -3, 34, 6, '#6b4a2f');
+    body(30, -1, 24, 2, metal);
+    body(-2, -16, 4, 32, '#3a2a20');
+    body(8, -15, 3, 30, metal);
+    body(-6, -3, 8, 6, rar.color);
+    body(4, 2, 6, 8, dark);
+  } else if (d.id === 'hypershot') {
+    body(0, -4.5, 28, 9, '#3f4a5c');
+    body(26, -3, 18, 6, dark);
+    body(4, -7, 14, 3, rar.color);
+    body(8, 3, 8, 11, dark);
+    body(30, -6, 8, 3, '#7ee8fa');
+  } else if (d.id === 'car') {
+    body(0, -4, 24, 8, '#4a4e5c');
+    body(22, -2, 18, 4, dark);
+    body(8, 2, 6, 10, dark);
+    body(-8, -4, 10, 8, rar.color);
+    body(2, -7, 9, 3, dark);
+  } else if (d.id === 'dhsmg') {
+    body(0, -9, 18, 7, metal);
+    body(0, 2, 18, 7, metal);
+    body(16, -7, 12, 4, dark);
+    body(16, 3, 12, 4, dark);
+    body(-6, -8, 7, 16, rar.color);
+    body(4, -1, 5, 4, dark);
+  } else if (d.id === 'vsniper') {
+    body(0, -4, 34, 8, '#2b2f3a');
+    body(32, -1.5, 28, 3, metal);
+    body(6, -9, 16, 5, rar.color);
+    body(-12, -4, 12, 8, dark);
+    body(20, -6, 8, 2, '#7ee8fa');
   } else if (d.id === 'rpg') {
     body(0, -6, 46, 12, '#5d6b3f');
     body(40, -7, 6, 14, dark);

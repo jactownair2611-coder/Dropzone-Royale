@@ -1,0 +1,242 @@
+/* Touch layout. Loaded after style.css, only active when body.touch is set. */
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body.touch canvas#game { touch-action: none; }
+body.touch { -webkit-user-select: none; user-select: none; }
+
+#touch {
+  position: fixed; inset: 0; z-index: 6;
+  pointer-events: none;
+  font-family: var(--font-body);
+}
+#touch.hidden, #rotate.hidden { display: none !important; }
+
+/* ---------- buttons ---------- */
+.tbtn {
+  position: absolute; pointer-events: auto;
+  display: grid; place-items: center; gap: 0;
+  width: 58px; height: 58px; padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 248, 232, 0.55);
+  background: rgba(36, 27, 58, 0.62);
+  color: var(--cream);
+  font: 900 12px/1 var(--font-body);
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 0 rgba(36, 27, 58, 0.35);
+  touch-action: none; -webkit-touch-callout: none;
+  transition: transform 80ms ease, background 80ms ease;
+}
+.tbtn span { pointer-events: none; }
+.tbtn.down { background: var(--sun); color: var(--ink); transform: scale(0.92); }
+.tbtn.big { width: 76px; height: 76px; font-size: 24px; border-color: rgba(255, 210, 63, 0.85); }
+.tbtn.small { width: 46px; height: 46px; font-size: 11px; }
+.tbtn .badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 999px; background: var(--sun); color: var(--ink);
+  font: 900 11px/20px var(--font-body); font-style: normal;
+  box-shadow: 0 2px 0 rgba(36, 27, 58, 0.3);
+}
+.tbtn .badge.empty { background: rgba(255, 248, 232, 0.28); color: rgba(255, 248, 232, 0.85); }
+
+/* right-thumb cluster: bottom-right corner, clear of the weapon bar */
+.tbtn[data-id="use"]    { right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
+.tbtn[data-id="jump"]   { right: calc(94px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); }
+.tbtn[data-id="reload"] { right: calc(94px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); }
+.tbtn[data-id="heal"]   { right: calc(16px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); }
+.tbtn[data-id="build"]  { right: calc(156px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
+.tbtn[data-id="tool"]   { right: calc(156px + env(safe-area-inset-right)); bottom: calc(38px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
+.tbtn[data-id="drop"]   { right: calc(156px + env(safe-area-inset-right)); bottom: calc(154px + env(safe-area-inset-bottom)); }
+
+/* top-left strip, beside the minimap */
+.tbtn.top {
+  top: calc(12px + env(safe-area-inset-top));
+  width: 48px; height: 44px; border-radius: 12px; font-size: 11px;
+}
+.tbtn[data-id="pause"] { left: calc(112px + env(safe-area-inset-left)); }
+.tbtn[data-id="map"]   { left: calc(168px + env(safe-area-inset-left)); }
+.tbtn[data-id="ping"]  { left: calc(224px + env(safe-area-inset-left)); }
+
+/* ---------- joystick ---------- */
+.stick-base {
+  position: absolute; width: 118px; height: 118px; margin: -59px 0 0 -59px;
+  border-radius: 50%; border: 2px solid rgba(255, 248, 232, 0.4);
+  background: rgba(255, 248, 232, 0.09);
+}
+.stick-knob {
+  position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%;
+  background: rgba(255, 248, 232, 0.5); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, -50%);
+}
+
+/* ---------- HUD reshuffle so nothing sits under a thumb ---------- */
+body.touch #hintbar,
+body.touch #debug,
+body.touch .bigmap-hint { display: none !important; }
+
+/* weapon bar becomes a short strip along the bottom centre */
+body.touch #weaponbar {
+  left: 50%; right: auto; bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  flex-direction: row; gap: 6px; width: auto;
+  pointer-events: auto;
+}
+body.touch #weaponbar .slot {
+  flex-direction: column; gap: 1px;
+  width: 46px; height: 46px; padding: 3px 0;
+  justify-content: center; align-items: center; border-radius: 9px;
+  font-size: 10px; opacity: 0.85;
+}
+body.touch #weaponbar .slot .key { display: none; }
+body.touch #weaponbar .slot .gun {
+  font-size: 8px; line-height: 1; max-width: 42px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font-weight: 800;
+}
+body.touch #weaponbar .slot .ammo { font-size: 11px; }
+body.touch #weaponbar .slot.active { opacity: 1; border-color: var(--sun); }
+
+/* vitals + storm pill shrink, heals become button badges */
+body.touch .vitals { left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); width: 148px; gap: 4px; }
+body.touch .bar { height: 17px; border-width: 2px; border-radius: 6px; }
+body.touch .bar span { font-size: 10px; padding-left: 6px; line-height: 13px; }
+body.touch .heals { display: none !important; }
+body.touch .minimap-wrap {
+  left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top));
+  width: 112px; height: 112px; pointer-events: auto;
+}
+body.touch .mates { left: calc(12px + env(safe-area-inset-left)); top: calc(136px + env(safe-area-inset-top)); width: 118px; }
+body.touch .mate-row { font-size: 10px; padding: 3px 6px; }
+body.touch .alive-pill { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); padding: 5px 11px; font-size: 14px; }
+body.touch .kills-pill { top: calc(52px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); padding: 3px 9px; font-size: 10px; }
+body.touch .killfeed { top: calc(84px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 40vw; }
+body.touch .kill-row { font-size: 10px; padding: 3px 7px; }
+body.touch .topbar { top: calc(64px + env(safe-area-inset-top)); }
+body.touch .storm-pill { font-size: 12px; padding: 5px 12px; }
+body.touch .drop-hint { bottom: 42%; font-size: 12px; padding: 7px 14px; }
+body.touch .prompt { top: 34%; font-size: 12px; }
+body.touch .toast { top: 12%; font-size: 12px; max-width: 70vw; }
+body.touch .car-panel { bottom: calc(96px + env(safe-area-inset-bottom)); font-size: 11px; padding: 6px 12px; }
+body.touch .down-banner { top: 22%; width: 44vw; }
+body.touch .build-pill { bottom: 44%; font-size: 11px; }
+body.touch .supply-pill { bottom: 52%; font-size: 11px; }
+body.touch .quest-track { display: none; }
+body.touch .crosshair { display: none !important; }
+
+/* big map gets a close button, and fits a short screen */
+#bigmap canvas { width: min(78vh, 92vw); height: min(78vh, 92vw); }
+.map-close {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
+  width: 48px; height: 48px; border-radius: 50%;
+  border: 2px solid rgba(255, 248, 232, 0.6); background: rgba(36, 27, 58, 0.8);
+  color: var(--cream); font: 900 16px var(--font-body); z-index: 61;
+}
+
+/* ---------- portrait prompt ---------- */
+#rotate {
+  position: fixed; inset: 0; z-index: 70;
+  display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 32px; text-align: center;
+  background: radial-gradient(circle at 50% 40%, #2b2044, #16101f);
+  color: var(--cream); font-family: var(--font-body);
+}
+#rotate b { font-family: var(--font-display); font-size: 22px; }
+#rotate span { font-size: 13px; opacity: 0.75; }
+.rotate-icon {
+  width: 74px; height: 44px; margin-bottom: 12px;
+  border: 4px solid var(--sun); border-radius: 8px;
+  animation: tilt 2.2s ease-in-out infinite;
+}
+@keyframes tilt { 0%, 40% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+@media (orientation: portrait) {
+  body.touch #rotate:not(.hidden) { display: flex; }
+}
+
+/* ---------- menus on a phone ---------- */
+@media (max-width: 1000px) {
+  body.touch .screen { align-items: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  body.touch .menu-shell { margin: 0; border-radius: 0; min-height: 100%; max-height: none; padding: 14px; gap: 12px; }
+  body.touch .season-hero { display: none; }
+  body.touch .brand h1 { font-size: 30px; }
+  body.touch .brand .logo-mark svg { width: 42px; height: 42px; }
+  body.touch .tagline { font-size: 12px; }
+  body.touch .mode-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  body.touch .mode-card { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px; }
+  body.touch .mode-name { font-size: 16px; }
+  body.touch .mode-sub, body.touch .mode-tag { font-size: 10px; }
+  body.touch .menu-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  body.touch .menu-actions .primary.big { grid-column: 1 / -1; min-height: 54px; }
+  body.touch .menu-stats { display: none; }
+  body.touch .news-row { display: none; }
+  body.touch .menu-side { gap: 8px; }
+  body.touch .btn, body.touch button { min-height: 42px; }
+  body.touch .how-card, body.touch .pass-card, body.touch .end-card, body.touch .pause-card {
+    max-height: calc(100dvh - 16px); overflow-y: auto; margin: 8px; -webkit-overflow-scrolling: touch;
+  }
+  body.touch .shop-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  body.touch .tab-row { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  body.touch .tab-row .tab { flex: 0 0 auto; }
+}
+
+/* keep the HUD usable on very short windows (phone landscape) */
+@media (max-height: 430px) {
+  .tbtn { width: 52px; height: 52px; font-size: 11px; }
+  .tbtn.big { width: 68px; height: 68px; }
+  .tbtn[data-id="build"], .tbtn[data-id="tool"] { width: 46px; height: 46px; }
+  body.touch .minimap-wrap { width: 92px; height: 92px; }
+  body.touch .mates { top: 112px; }
+  body.touch .vitals { width: 128px; }
+  body.touch #weaponbar .slot { width: 42px; height: 42px; }
+  body.touch #weaponbar .slot .gun { display: none; }
+}
+
+/* ---------- phone landscape: fit the menu without scrolling ---------- */
+@media (max-height: 470px) {
+  body.touch .screen { align-items: stretch; overflow: hidden; }
+  body.touch .menu-shell {
+    width: 100%; height: 100dvh; max-height: none; padding: 10px 14px;
+    border-radius: 0; box-shadow: none;
+    grid-template-columns: minmax(0, 1fr) 236px;
+    grid-template-areas: "main side";
+    align-content: start; gap: 10px; overflow: hidden;
+    animation: none;
+  }
+  body.touch .menu-main { min-width: 0; }
+  body.touch .brand h1 { font-size: 27px; }
+  body.touch .brand .tagline { display: none; }
+  body.touch .brand .logo-mark svg { width: 34px; height: 34px; }
+  body.touch .mode-label { margin: 8px 0 5px; font-size: 10px; }
+  body.touch .mode-row { gap: 7px; }
+  body.touch .mode-card { padding: 7px 9px; gap: 1px; }
+  body.touch .mode-name { font-size: 15px; }
+  body.touch .mode-sub { display: none; }
+  body.touch .mode-tag { font-size: 8px; margin-top: 2px; }
+  body.touch .menu-main .menu-actions { margin-top: 9px; display: flex; gap: 7px; }
+  body.touch .menu-actions button { padding: 10px 12px; font-size: 14px; min-height: 44px; }
+  body.touch .menu-main .menu-actions .primary.big { flex: 1.4; padding: 10px 16px; font-size: 18px; }
+  body.touch .menu-main .menu-actions .ghost { flex: 1; }
+  body.touch .menu-side { gap: 6px; }
+  body.touch .wallet { padding: 7px 11px; }
+  body.touch .wallet b { font-size: 20px; }
+  body.touch .pass-mini { padding: 8px 10px; }
+  body.touch .pass-mini-head { font-size: 10px; }
+  body.touch .pass-mini-xp, body.touch .pass-mini-goal { display: none; }
+  body.touch .career { display: none; }
+  body.touch .rank-mini, body.touch .quest-mini { padding: 7px 10px; }
+  body.touch #passBtn { margin-top: 6px; }
+  body.touch .side-btns { gap: 6px; }
+}
+
+/* ---------- season 2 meds: three chips above the right cluster ---------- */
+.tbtn.med {
+  right: 210px; bottom: calc(156px + env(safe-area-inset-bottom));
+  width: 44px; height: 44px; font-size: 10px;
+}
+.tbtn[data-id="bandage"]  { right: calc(210px + env(safe-area-inset-right)); }
+.tbtn[data-id="smallpot"] { right: calc(262px + env(safe-area-inset-right)); }
+.tbtn[data-id="bigpot"]   { right: calc(314px + env(safe-area-inset-right)); }
+@media (max-height: 430px) {
+  .tbtn.med { width: 40px; height: 40px; bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .tbtn[data-id="bandage"]  { right: calc(204px + env(safe-area-inset-right)); }
+  .tbtn[data-id="smallpot"] { right: calc(250px + env(safe-area-inset-right)); }
+  .tbtn[data-id="bigpot"]   { right: calc(296px + env(safe-area-inset-right)); }
+}
