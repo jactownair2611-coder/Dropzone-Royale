@@ -7,7 +7,7 @@ import { RARITIES, weaponLabel, AMMO } from './weapons.js';
 import {
   profile, SKINS, GLIDERS, PICKAXES, SHOP_SKINS, SHOP_GLIDERS, SHOP_PICKAXES,
   ITEM_POOLS, itemById, PASS, MAX_TIER, FREE_PASS, PREMIUM_PASS, PASS_PRICE,
-  RANKS, MAX_RANK, RANK_REWARDS, SEASON, season2Live,
+  RANKS, MAX_RANK, RANK_REWARDS, SEASON, season2Live, earlyPassActive,
 } from './meta.js';
 import { QUEST_NPCS, dayKey, msToReset } from './challenges.js';
 import { net } from './net.js';
@@ -84,10 +84,18 @@ let selectedMode = 'solo';
 
 // Season 2 only appears once it goes live (or with ?season=2 in the URL).
 const SEASON_TWO = season2Live();
+// True once the public date has passed, false while a pass code is carrying the preview.
+function seasonLiveNaturally() {
+  return SEASON.id === 2 && Date.now() >= SEASON.liveAt;
+}
 function applySeasonUi() {
   document.body.classList.toggle('season2', SEASON_TWO);
   const hero1 = el('seasonHero1');
   const hero2 = el('seasonHero2');
+  const chip = document.getElementById('seasonChip2');
+  if (chip) chip.textContent = earlyPassActive() && !seasonLiveNaturally()
+    ? 'Season 2 · Agents · early access'
+    : 'Season 2 · Agents';
   if (hero1) hero1.classList.toggle('hidden', SEASON_TWO);
   if (hero2) hero2.classList.toggle('hidden', !SEASON_TWO);
   for (const n of document.querySelectorAll('.s1c')) n.classList.toggle('hidden', SEASON_TWO);
