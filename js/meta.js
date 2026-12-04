@@ -115,19 +115,57 @@ export const SEASON1 = { id: 1, name: 'Lava Flows', short: 'Season 1', tier30: '
 // Season 2 opens Thursday, December 10, 2026 at 2:00 PM Eastern.
 export const SEASON2 = { id: 2, name: 'Agents', short: 'Season 2', tier30: 'Chalo', hero: 'Two agencies are at war.', liveAt: Date.parse('2026-12-10T14:00:00-05:00') };
 
+// ---- Season switch
+// The public flips over on its own at SEASON2.liveAt. Until then the next
+// season is reachable in two private ways:
+//   ?pass=<code>   unlocks this browser for good (stored locally)
+//   ?pass=off      takes the unlock back off
+//   ?season=1      stays on the old season, handy for checking it still works
+// Only a hash of the code ships in the file, so reading the source does not
+// hand anyone the code.
+const EARLY_KEY = 'dz.earlypass';
+const EARLY_CODE_HASH = 0x9f7c7e5f;
+
+function codeHash(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function readParam(name) {
+  try {
+    const search = globalThis.location ? globalThis.location.search : '';
+    return new URLSearchParams(search).get(name) || '';
+  } catch (e) { return ''; }
+}
+
+function earlyPassActive() {
+  try {
+    const store = globalThis.localStorage;
+    const code = readParam('pass').trim();
+    if (code) {
+      if (code.toLowerCase() === 'off') store.removeItem(EARLY_KEY);
+      else if (codeHash(code.toUpperCase()) === EARLY_CODE_HASH) store.setItem(EARLY_KEY, '1');
+    }
+    return store.getItem(EARLY_KEY) === '1';
+  } catch (e) { return false; }
+}
+export { earlyPassActive };
+
 // ?season=2 previews the next season, ?season=1 keeps the old one.
 function seasonOverride() {
-  try {
-    const q = new URLSearchParams(globalThis.location ? globalThis.location.search : '');
-    const v = q.get('season');
-    if (v === '2') return 2;
-    if (v === '1') return 1;
-  } catch (e) { /* no location */ }
+  const v = readParam('season');
+  if (v === '1') return 1;
+  if (v === '2') return earlyPassActive() ? 2 : 0;
   return 0;
 }
 export function season2Live() {
   const o = seasonOverride();
   if (o) return o === 2;
+  if (earlyPassActive()) return true;
   return Date.now() >= SEASON2.liveAt;
 }
 export const SEASON = season2Live() ? SEASON2 : SEASON1;
