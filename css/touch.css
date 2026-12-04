@@ -225,3 +225,18 @@ body.touch .crosshair { display: none !important; }
   body.touch #passBtn { margin-top: 6px; }
   body.touch .side-btns { gap: 6px; }
 }
+
+/* ---------- season 2 meds: three chips above the right cluster ---------- */
+.tbtn.med {
+  right: 210px; bottom: calc(156px + env(safe-area-inset-bottom));
+  width: 44px; height: 44px; font-size: 10px;
+}
+.tbtn[data-id="bandage"]  { right: calc(210px + env(safe-area-inset-right)); }
+.tbtn[data-id="smallpot"] { right: calc(262px + env(safe-area-inset-right)); }
+.tbtn[data-id="bigpot"]   { right: calc(314px + env(safe-area-inset-right)); }
+@media (max-height: 430px) {
+  .tbtn.med { width: 40px; height: 40px; bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .tbtn[data-id="bandage"]  { right: calc(204px + env(safe-area-inset-right)); }
+  .tbtn[data-id="smallpot"] { right: calc(250px + env(safe-area-inset-right)); }
+  .tbtn[data-id="bigpot"]   { right: calc(296px + env(safe-area-inset-right)); }
+}

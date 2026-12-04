@@ -902,3 +902,28 @@ button.tiny { padding: 4px 9px; font-size: 11px; border-radius: 8px; }
 
 /* keep the fixed footer from overlapping a tall menu card */
 @media (max-height: 980px) { .menu-foot { display: none; } }
+
+/* ---------------------------------------------------------------- Season 2 */
+.heal.s2 { display: none; }
+body.season2 .heal.s2 { display: flex; }
+
+.season-hero.s2 { background: linear-gradient(120deg, rgba(201, 162, 39, 0.18), rgba(58, 74, 99, 0.24)); }
+.season-chip.s2 { background: linear-gradient(100deg, #ffd23f, #c9a227); color: #2a1e22; }
+.season-hero.s2 .season-title { color: #ffe27a; }
+
+/* the three extra meds buttons only show in season 2 */
+body:not(.season2) #touch [data-id="bandage"],
+body:not(.season2) #touch [data-id="smallpot"],
+body:not(.season2) #touch [data-id="bigpot"] { display: none; }
+
+/* four mode cards: two rows instead of one long column on narrow screens */
+@media (max-width: 900px) {
+  .mode-row { grid-template-columns: 1fr 1fr; }
+  .mode-card { flex-direction: column; align-items: flex-start; }
+  .mode-tag { margin-left: 0; }
+}
+/* short screens: the hero art only costs height */
+@media (max-height: 560px) {
+  .season-hero { display: none; }
+  .news-row { display: none; }
+}

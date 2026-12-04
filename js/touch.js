@@ -19,6 +19,9 @@ const BUTTONS = [
   { id: 'reload', label: 'Reload', key: 'r' },
   { id: 'heal',   label: 'Heal',  key: 'h', badge: 'medkitCount' },
   { id: 'build',  label: 'Wall',  key: 'f', badge: 'woodCount' },
+  { id: 'bandage', label: 'Bnd',  key: 'b', badge: 'bandageCount', cls: 'small med' },
+  { id: 'smallpot', label: 'Sm',  key: 'v', badge: 'smallPotCount', cls: 'small med' },
+  { id: 'bigpot', label: 'Bg',    key: 'n', badge: 'bigPotCount', cls: 'small med' },
   { id: 'tool',   label: 'Pick',  key: '6' },
   { id: 'drop',   label: 'Drop',  key: 'q', cls: 'small' },
   { id: 'ping',   label: 'Ping',  key: 'g', cls: 'top' },
@@ -123,6 +126,9 @@ function init() {
   };
   watchBadge('medkitCount', 'heal');
   watchBadge('woodCount', 'build');
+  watchBadge('bandageCount', 'bandage');
+  watchBadge('smallPotCount', 'smallpot');
+  watchBadge('bigPotCount', 'bigpot');
 
   // --- show controls only while a match is on screen ---
   const hud = document.getElementById('hud');

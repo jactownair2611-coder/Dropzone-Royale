@@ -104,8 +104,13 @@ export const TOWNS = [
 // The Season 1 landmark: a massive volcano town with a walled fortress.
 export const MAGMA_KEEP = { name: 'Magma Keep', x: 6050, y: 3550 };
 
+// Season 2: the two agencies sit at opposite corners of the island.
+export const CHALO_KEEP = { name: "Chalo's Keep", x: 1180, y: 1220 };
+export const FRENZY_FORT = { name: 'Frenzy Fortress', x: 6820, y: 6780 };
+
 // Wall and roof palettes that suit each biome.
 const BIOME_HOUSES = {
+  meadow: { walls: ['#e8d3ab', '#dcc196', '#f0e0bd', '#d6b78d'], roofs: ['#a8503a', '#8a5a3a', '#5a6b8a', '#7a4a32'] },
   desert: { walls: ['#efd2a4', '#e8c18e', '#f3dcb6', '#e0b88a'], roofs: ['#c9693f', '#d98a4a', '#b8583a', '#d9a066'] },
   snow: { walls: ['#d9c2a0', '#c9a27c', '#e4d3b8', '#b98e6a'], roofs: ['#7a4a3a', '#5a6c8a', '#6b4f7a', '#8a3f3f'] },
   swamp: { walls: ['#a89a78', '#9c8f6c', '#b5a988', '#8f8466'], roofs: ['#5d6b3f', '#6b5338', '#4f5a3a', '#7a6a4a'] },
@@ -115,8 +120,10 @@ const BIOME_HOUSES = {
 };
 
 export class World {
-  constructor(seed = (Math.random() * 1e9) | 0) {
+  constructor(seed = (Math.random() * 1e9) | 0, opts = {}) {
     this.seed = seed;
+    this.season2 = !!opts.season2;
+    this.bases = [];
     this.rng = mulberry32(seed);
     this.size = WORLD_SIZE;
     this.buildings = [];
@@ -381,8 +388,124 @@ export class World {
   }
 
   inFortress(x, y, pad = 0) {
-    const f = this.fortress;
-    return !!f && x > f.x - f.half - pad && x < f.x + f.half + pad && y > f.y - f.half - pad && y < f.y + f.half + pad;
+    for (const f of this.allFortresses()) {
+      if (x > f.x - f.half - pad && x < f.x + f.half + pad && y > f.y - f.half - pad && y < f.y + f.half + pad) return true;
+    }
+    return false;
+  }
+
+  allFortresses() {
+    const out = [];
+    if (this.fortress) out.push(this.fortress);
+    for (const b of this.bases) out.push(b);
+    return out;
+  }
+
+  // A walled base: stone walls with gates, corner towers and buildings inside.
+  buildWalled(spot, cfg) {
+    const { half, gate, tower = 110, label, wallColor = '#3b2f33', towerColor = '#2a2233' } = cfg;
+    const t = 34;
+    const f = { x: spot.x, y: spot.y, half, gate, towers: [], posts: [], name: label, base: true };
+    const x0 = spot.x - half, y0 = spot.y - half, L = half * 2;
+    const seg = (L - gate) / 2;
+    for (const y of [y0, y0 + L - t]) {
+      this.addStone(x0, y, seg, t, wallColor);
+      this.addStone(x0 + seg + gate, y, seg, t, wallColor);
+    }
+    for (const x of [x0, x0 + L - t]) {
+      this.addStone(x, y0 + t, t, seg - t, wallColor);
+      this.addStone(x, y0 + seg + gate, t, seg - t, wallColor);
+    }
+    for (const [cx, cy] of [[x0, y0], [x0 + L - tower, y0], [x0, y0 + L - tower], [x0 + L - tower, y0 + L - tower]]) {
+      this.addStone(cx, cy, tower, tower, towerColor);
+      f.towers.push({ x: cx + tower / 2, y: cy + tower / 2 });
+    }
+    return f;
+  }
+
+  // Season 2, west end: Chalo's Keep. A castle with four gates and a whole
+  // town of houses packed inside the walls.
+  buildChaloKeep() {
+    const K = this.K;
+    const spot = this.landClamp(CHALO_KEEP.x * K, CHALO_KEEP.y * K, 2200);
+    const half = 1050;
+    const f = this.buildWalled(spot, {
+      half, gate: 210, label: CHALO_KEEP.name, wallColor: '#c9a227', towerColor: '#8a6a12',
+    });
+    // The castle: a tall hall with a south door, flanked by two towers.
+    const keep = this.addBuilding(spot.x, spot.y - 80, 620, 470, {
+      kind: 'keep', label: "Chalo's Castle", biome: 'meadow', door: 's',
+      wallColor: '#d9b23a', roofColor: '#8a6a12', floorColor: '#c9a86a',
+    });
+    f.keep = keep;
+    f.boss = { x: spot.x, y: spot.y - 60 };
+    for (const [dx, dy] of [[-300, 300], [300, 300]]) {
+      this.addBuilding(spot.x + dx, spot.y + dy, 150, 150, {
+        kind: 'tower', biome: 'meadow', wallColor: '#c9a227', roofColor: '#7a5c10', floorColor: '#c9a86a',
+      });
+    }
+    // The town inside the gates: houses all around the castle.
+    const pal = BIOME_HOUSES.meadow;
+    let placed = 0, attempts = 0;
+    while (placed < 14 && attempts < 500) {
+      attempts++;
+      const a = this.rr(0, TAU), rr = this.rr(half * 0.45, half - 150);
+      const bx = spot.x + Math.cos(a) * rr, by = spot.y + Math.sin(a) * rr;
+      const w = this.rr(120, 190), h = this.rr(110, 160);
+      if (bx - w / 2 < spot.x - half + 90 || bx + w / 2 > spot.x + half - 90) continue;
+      if (by - h / 2 < spot.y - half + 90 || by + h / 2 > spot.y + half - 90) continue;
+      if (this.overlapsBuilding(bx - w / 2 - 60, by - h / 2 - 60, w + 120, h + 120)) continue;
+      this.addHouse(bx, by, w, h, { wallColor: this.pk(pal.walls), roofColor: this.pk(pal.roofs), floorColor: '#c9a86a', biome: 'meadow' });
+      placed++;
+    }
+    const P = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      P.push([Math.cos(a) * (half * 0.62), Math.sin(a) * (half * 0.62)]);
+    }
+    for (const [dx, dy] of P) f.posts.push({ x: spot.x + dx, y: spot.y + dy });
+    this.bases.push(f);
+    this.pois.push({ name: CHALO_KEEP.name, x: spot.x, y: spot.y, r: half + 300, spread: half + 200, biome: 'meadow', fortress: true });
+    return f;
+  }
+
+  // Season 2, east end: Frenzy Fortress. A huge walled compound whose central
+  // building is cut into rooms by interior walls.
+  buildFrenzyFort() {
+    const K = this.K;
+    const spot = this.landClamp(FRENZY_FORT.x * K, FRENZY_FORT.y * K, 2200);
+    const half = 900;
+    const f = this.buildWalled(spot, {
+      half, gate: 240, label: FRENZY_FORT.name, wallColor: '#3a4a63', towerColor: '#1f2b45',
+    });
+    const hall = this.addBuilding(spot.x, spot.y, 900, 720, {
+      kind: 'keep', label: 'The Command Hall', biome: 'meadow', door: 's',
+      wallColor: '#3a4a63', roofColor: '#1f2b45', floorColor: '#5a6274',
+    });
+    f.keep = hall;
+    f.boss = { x: spot.x, y: spot.y };
+    // Interior walls: three corridors and four rooms either side of a spine.
+    const x0 = spot.x - 450, y0 = spot.y - 360;
+    for (const dy of [0.28, 0.5, 0.72]) {
+      const y = y0 + dy * 720;
+      this.addStone(x0 + 14, y, 380, 16, '#2b3a52');
+      this.addStone(x0 + 506, y, 380, 16, '#2b3a52');
+    }
+    this.addStone(spot.x - 8, y0 + 14, 16, 250, '#2b3a52');
+    this.addStone(spot.x - 8, y0 + 456, 16, 250, '#2b3a52');
+    // Guard posts: the four room corners plus the courtyard.
+    for (const [dx, dy] of [[-300, -240], [300, -240], [-300, 240], [300, 240], [0, -430], [0, 430], [-620, 0], [620, 0]]) {
+      f.posts.push({ x: spot.x + dx, y: spot.y + dy });
+    }
+    // Barracks and a motor pool in the yard.
+    for (const [dx, dy, w, h] of [[-620, -520, 200, 150], [620, -520, 200, 150], [-620, 540, 240, 160], [620, 540, 240, 160]]) {
+      this.addBuilding(spot.x + dx, spot.y + dy, w, h, {
+        kind: 'hall', biome: 'meadow', wallColor: '#3a4a63', roofColor: '#22304f', floorColor: '#5a6274',
+      });
+    }
+    this.bases.push(f);
+    this.pois.push({ name: FRENZY_FORT.name, x: spot.x, y: spot.y, r: half + 300, spread: half + 200, biome: 'meadow', fortress: true });
+    return f;
   }
 
   // Static stone wall (cannot be destroyed). Added before buildGrid runs.
@@ -481,6 +604,10 @@ export class World {
 
   generate() {
     const K = this.size / DESIGN;
+    if (this.season2) {
+      this.buildChaloKeep();
+      this.buildFrenzyFort();
+    }
     for (const town of TOWNS) {
       const spot = this.landClamp(town.x * K, town.y * K, 900);
       const spread = town.spread * TK;

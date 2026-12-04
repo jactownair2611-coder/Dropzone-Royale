@@ -710,6 +710,36 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(0, 5, 3, 0, TAU);
         ctx.fill();
+      } else if (it.kind === 'consumable') {
+        if (it.type === 'bandage') {
+          ctx.fillStyle = '#f2e6cf';
+          this.roundRect(ctx, -11, -8, 22, 16, 4);
+          ctx.fill();
+          ctx.fillStyle = '#d8c39a';
+          ctx.fillRect(-7, -1, 14, 2);
+          ctx.fillRect(-2, -5, 3, 10);
+        } else {
+          // Shield potions: small is blue, big is deep violet.
+          const big = it.type === 'big';
+          ctx.fillStyle = big ? '#6a3fd0' : '#3d8bf0';
+          this.roundRect(ctx, -8, -10, 16, 20, 5);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          this.roundRect(ctx, -5, -7, 5, 12, 2);
+          ctx.fill();
+          ctx.fillStyle = big ? '#c9a8ff' : '#9fd0ff';
+          this.roundRect(ctx, -4, -13, 8, 5, 2);
+          ctx.fill();
+        }
+        if ((it.amount || 1) > 1) {
+          ctx.fillStyle = 'rgba(20,14,34,0.7)';
+          this.roundRect(ctx, 5, 4, 15, 12, 4);
+          ctx.fill();
+          ctx.fillStyle = '#fff8e8';
+          ctx.font = '800 9px "Nunito", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(it.amount), 12, 13);
+        }
       } else if (it.kind === 'heal') {
         ctx.fillStyle = '#f7f3e8';
         this.roundRect(ctx, -12, -9, 24, 18, 4);
@@ -1380,9 +1410,10 @@ export class Renderer {
     ctx.translate(a.x, a.y);
     if (a.boss) {
       const pulse = 0.28 + Math.sin(this.t * 3) * 0.08;
+      const glow = a.auraColor || '255,106,26';
       const ag = ctx.createRadialGradient(0, 0, 8, 0, 0, 52);
-      ag.addColorStop(0, `rgba(255,106,26,${pulse})`);
-      ag.addColorStop(1, 'rgba(255,106,26,0)');
+      ag.addColorStop(0, `rgba(${glow},${pulse})`);
+      ag.addColorStop(1, `rgba(${glow},0)`);
       ctx.fillStyle = ag;
       ctx.beginPath();
       ctx.arc(0, 0, 52, 0, TAU);
@@ -1684,14 +1715,14 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     if (a !== game.player) {
-      const label = a.boss ? 'LAVA' : a.name;
+      const label = a.boss ? (a.bossName || 'LAVA') : a.name;
       ctx.font = a.boss ? '900 12px "Nunito", system-ui, sans-serif' : '600 11px "Nunito", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(20,14,34,0.55)';
       const tw = ctx.measureText(label).width;
       this.roundRect(ctx, -tw / 2 - 5, -56, tw + 10, 15, 7);
       ctx.fill();
-      ctx.fillStyle = a.boss ? '#ff8a3d' : a.npc ? '#ffb4a0' : a.team === game.player.team ? TEAM_COLORS[a.team % TEAM_COLORS.length] : '#fff6df';
+      ctx.fillStyle = a.boss ? (a.bossHex || '#ff8a3d') : a.npc ? '#ffb4a0' : a.team === game.player.team ? TEAM_COLORS[a.team % TEAM_COLORS.length] : '#fff6df';
       ctx.fillText(label, 0, -45);
     }
     const maxHp = a.maxHp || 100, maxSh = a.maxShield || 100;
@@ -2037,11 +2068,12 @@ export class Renderer {
       ctx.fillText('!', 0, 0.5);
       ctx.restore();
     }
-    const boss = game.boss;
-    if (boss && boss.alive) {
+    const bosses = (game.bosses && game.bosses.length ? game.bosses : [game.boss]).filter((b) => b && b.alive);
+    for (const boss of bosses) {
+      if (!boss.alive) continue;
       ctx.save();
       ctx.translate(boss.x * scale, boss.y * scale);
-      ctx.fillStyle = '#ff4d2e';
+      ctx.fillStyle = boss.bossHex || '#ff4d2e';
       ctx.strokeStyle = '#241b3a';
       ctx.lineWidth = 1.5;
       ctx.beginPath();

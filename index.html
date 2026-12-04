@@ -62,6 +62,9 @@
 
   <div class="heals" id="healbar">
     <div class="heal" data-heal="medkit"><b>H</b> Med kit <span id="medkitCount">0</span></div>
+    <div class="heal bandage s2" data-heal="bandage"><b>B</b> Bandage <span id="bandageCount">0</span></div>
+    <div class="heal smallpot s2" data-heal="smallpot"><b>V</b> Small shield <span id="smallPotCount">0</span></div>
+    <div class="heal bigpot s2" data-heal="bigpot"><b>N</b> Big shield <span id="bigPotCount">0</span></div>
     <div class="heal wood" data-heal="wood"><b>F</b> Wood <span id="woodCount">0</span></div>
   </div>
 
@@ -76,7 +79,7 @@
   <div class="prompt hidden" id="prompt"><b>E</b> <span id="promptText">Open chest</span><i class="prompt-bar"><span id="promptFill"></span></i></div>
   <div class="toast" id="toast"></div>
   <div class="boss-bar hidden" id="bossBar">
-    <b>LAVA</b>
+    <b id="bossName">LAVA</b>
     <i class="boss-shield"><span id="bossShieldFill"></span></i>
     <i class="boss-hp"><span id="bossHpFill"></span></i>
     <small id="bossGuards">7 guards</small>
@@ -94,7 +97,7 @@
   <div class="net-pill hidden" id="netPill">Online · <span id="netServer">Server 1</span></div>
 
   <div class="hintbar" id="hintbar">
-    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>F build mode</span><span>Hold E revive</span><span>E enter car</span><span>E talk to quest givers</span><span>Tab map</span><span>G ping</span><span>Esc pause</span>
+    <span>WASD move</span><span>Click shoot</span><span>R reload</span><span>E pick up</span><span>Q drop gun</span><span>1-5 guns</span><span>6 pickaxe</span><span>H med kit</span><span>B bandage</span><span>V small shield</span><span>N big shield</span><span>F build mode</span><span>Hold E revive</span><span>E enter car</span><span>E talk to quest givers</span><span>Tab map</span><span>G ping</span><span>Esc pause</span>
   </div>
 
   <div class="debug" id="debug">FPS:60</div>
@@ -102,7 +105,7 @@
 
 <div id="menu" class="screen s1-screen">
   <div class="menu-shell s1">
-    <section class="season-hero" aria-label="Season 1">
+    <section class="season-hero s1" id="seasonHero1" aria-label="Season 1">
       <div class="hero-copy">
         <span class="season-chip">Season 1 · New</span>
         <h2 class="season-title">Lava Flows</h2>
@@ -118,6 +121,28 @@
         <circle cx="110" cy="22" r="7" fill="#5a4a44" opacity="0.8"/>
         <circle cx="120" cy="10" r="9" fill="#5a4a44" opacity="0.6"/>
         <circle cx="100" cy="8" r="5" fill="#5a4a44" opacity="0.5"/>
+      </svg>
+    </section>
+
+    <section class="season-hero s2 hidden" id="seasonHero2" aria-label="Season 2">
+      <div class="hero-copy">
+        <span class="season-chip s2">Season 2 · Agents</span>
+        <h2 class="season-title">Agents</h2>
+        <p class="season-sub">Two agencies are at war. Storm <b>Chalo's Keep</b> or <b>Frenzy Fortress</b>, take down <b>Chalo</b> and <b>Frenzy</b>, and try the new <b>Team Brawl</b> 50 v 50 mode.</p>
+      </div>
+      <svg class="hero-art" viewBox="0 0 220 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="goldG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset="1" stop-color="#c9a227"/></linearGradient>
+          <linearGradient id="steelG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe0ff"/><stop offset="1" stop-color="#3a4a63"/></linearGradient>
+        </defs>
+        <path d="M0 120 L44 40 L70 40 L70 120 Z" fill="#5a4712"/>
+        <path d="M44 40 L70 40 L70 60 L44 60 Z" fill="url(#goldG)"/>
+        <path d="M176 120 L176 44 L204 44 L220 120 Z" fill="#22304f"/>
+        <path d="M176 44 L204 44 L204 64 L176 64 Z" fill="url(#steelG)"/>
+        <path d="M96 96 L110 60 L124 96 Z" fill="#c9a227"/>
+        <path d="M104 78 L116 78 L110 60 Z" fill="#fff3d2"/>
+        <circle cx="110" cy="52" r="10" fill="#ffd23f"/>
+        <circle cx="110" cy="52" r="5" fill="#c9a227"/>
       </svg>
     </section>
 
@@ -155,6 +180,11 @@
           <span class="mode-sub">25 squads, 100 players</span>
           <span class="mode-tag">Revives on</span>
         </button>
+        <button class="mode-card s2c hidden" data-mode="brawl">
+          <span class="mode-name">Team Brawl</span>
+          <span class="mode-sub">50 v 50, last half standing</span>
+          <span class="mode-tag">Casual only</span>
+        </button>
       </div>
 
       <div class="menu-actions">
@@ -178,11 +208,11 @@
         <span class="wallet-label">coins</span>
       </div>
       <div class="pass-mini">
-        <div class="pass-mini-head">Season 1 pass</div>
+        <div class="pass-mini-head" id="passSeasonHead">Season 1 pass</div>
         <div class="pass-mini-top"><span>Tier <b id="tierNum">1</b></span><span id="passPct">0%</span></div>
         <i class="track"><span id="menuPassFill"></span></i>
         <div class="pass-mini-xp"><span id="passXp">0 / 1240 xp</span></div>
-        <div class="pass-mini-goal">Tier 30 unlocks the <b>Lava</b> outfit</div>
+        <div class="pass-mini-goal" id="passGoal">Tier 30 unlocks the <b>Lava</b> outfit</div>
         <button id="passBtn" class="ghost small">Battle pass</button>
         <div class="side-btns">
           <button id="shopBtn" class="ghost small">Shop</button>
@@ -209,11 +239,17 @@
       </div>
     </aside>
 
-    <section class="news-row" aria-label="What is new">
-      <article class="news-card"><b>The Volcano</b><span>A new biome in the east, with lava pools that burn and the huge town of Magma Keep.</span></article>
-      <article class="news-card boss"><b>Boss: Lava</b><span>200 health, 100 shield, 7 guards. Drops a mythic sniper, a mythic pistol and a med kit.</span></article>
-      <article class="news-card"><b>Supply drops</b><span>Five crates parachute in each match. Every one holds only gold weapons.</span></article>
-      <article class="news-card"><b>4 new weapons</b><span>Flamethrower, Heavy Sniper, Drum Shotgun and Cinder SMG.</span></article>
+    <section class="news-row" id="newsRow" aria-label="What is new">
+      <article class="news-card s1c"><b>The Volcano</b><span>A new biome in the east, with lava pools that burn and the huge town of Magma Keep.</span></article>
+      <article class="news-card s1c boss"><b>Boss: Lava</b><span>200 health, 100 shield, 7 guards. Drops a mythic sniper, a mythic pistol and a med kit.</span></article>
+      <article class="news-card s1c"><b>Supply drops</b><span>Five crates parachute in each match. Every one holds only gold weapons.</span></article>
+      <article class="news-card s1c"><b>4 new weapons</b><span>Flamethrower, Heavy Sniper, Drum Shotgun and Cinder SMG.</span></article>
+      <article class="news-card s2c hidden"><b>Two new POIs</b><span>Chalo's Keep, a walled castle town in the west, and Frenzy Fortress, a multi-room fortress in the east.</span></article>
+      <article class="news-card boss s2c hidden"><b>Boss: Chalo</b><span>200 health, 100 shield, 7 guards, a mythic crossbow and shield pots. Wears the gold crown.</span></article>
+      <article class="news-card boss s2c hidden"><b>Boss: Frenzy</b><span>200 health, 100 shield, 7 guards, mythic dual hyper SMGs and a med kit.</span></article>
+      <article class="news-card s2c hidden"><b>Team Brawl</b><span>A 50 v 50 mode. Drop, loot and be the last half standing. Casual only, no ranked.</span></article>
+      <article class="news-card s2c hidden"><b>5 new weapons</b><span>Crossbow, Hyper Shotgun, Compact Assault Rifle, Dual Hyper SMGs and Vector Sniper.</span></article>
+      <article class="news-card s2c hidden"><b>New consumables</b><span>Bandages, small shield pots and big shield pots, all bound to B, V and N.</span></article>
     </section>
     <p class="season-reset hidden" id="seasonReset">A new season has started. Your battle pass was reset. Coins and items you own are kept.</p>
   </div>

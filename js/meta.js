@@ -27,6 +27,15 @@ export const SKINS = [
   { id: 'henchman', name: 'Fortress Guard', tier: 24, season: 1, shirt: '#8a2a1a', pants: '#2b1d16', skin: '#c98d5c', hair: '#1c1c28', hat: 'helmet', hatColor: '#5a1a10' },
   { id: 'lava', name: 'Lava', tier: 30, season: 1, boss: true, shirt: '#ff4d1a', pants: '#1a1212', skin: '#3b2b2b', hair: '#ff7a1a', hat: 'horns', hatColor: '#ffb020' },
   { id: 'basalt', name: 'Basalt Brawler', tier: 1, season: 1, shirt: '#4a3f3c', pants: '#1f1a19', skin: '#c98d5c', hair: '#1c1c28', hat: 'cap', hatColor: '#ff6a2a' },
+  // ---- Season 2: Agents
+  { id: 'orderrecruit', name: 'Order Recruit', tier: 3, season: 2, shirt: '#2f4a7a', pants: '#1d2b47', skin: '#f2d0b0', hair: '#2b1d16', hat: 'cap', hatColor: '#9fc4ff' },
+  { id: 'regimetrooper', name: 'Regime Trooper', tier: 8, season: 2, shirt: '#e0b93a', pants: '#4a3a12', skin: '#c98d5c', hair: '#1c1c28', hat: 'helmet', hatColor: '#ffd23f' },
+  { id: 'caseofficer', name: 'Case Officer', tier: 13, season: 2, shirt: '#33405c', pants: '#1a2033', skin: '#e8b083', hair: '#3b3330', hat: 'none', hatColor: '#9fc4ff' },
+  { id: 'goldagent', name: 'Gold Agent', tier: 19, season: 2, shirt: '#ffd23f', pants: '#3a2f0a', skin: '#e8b083', hair: '#1c1c28', hat: 'none', hatColor: '#fff3d2' },
+  { id: 'frenzy', name: 'Frenzy', tier: 28, season: 2, boss: true, shirt: '#22304f', pants: '#131a2b', skin: '#f7c79a', hair: '#dfe8f5', hat: 'helmet', hatColor: '#9fc4ff' },
+  { id: 'chalo', name: 'Chalo', tier: 30, season: 2, boss: true, crown: true, aura: true, shirt: '#ffd23f', pants: '#8a6a12', skin: '#f5c05a', hair: '#ffe27a', hat: 'crown', hatColor: '#fff3b0' },
+  { id: 'orderagent', name: 'New Order Agent', price: 950, season: 2, shirt: '#2b3f66', pants: '#161e30', skin: '#f2d0b0', hair: '#dfe8f5', hat: 'helmet', hatColor: '#7ea9ff' },
+  { id: 'regimeagent', name: 'Regime Agent', price: 950, season: 2, shirt: '#e6c24a', pants: '#3d310f', skin: '#f5c05a', hair: '#3b2a10', hat: 'cap', hatColor: '#ffd23f' },
   // ---- Ranked: crystal outfits earned by climbing the ranks
   { id: 'quartzcadet', name: 'Quartz Cadet', rank: 3, crystal: true, gem: '#e8f1ff', shirt: '#c9d6ea', pants: '#5a6680', skin: '#f2d0b0', hair: '#e8f1ff', hat: 'beanie', hatColor: '#dfe9ff' },
   { id: 'citrineguard', name: 'Citrine Sentinel', rank: 5, crystal: true, gem: '#ffd86b', shirt: '#f5c04a', pants: '#6b4a12', skin: '#e8b083', hair: '#3b2a10', hat: 'helmet', hatColor: '#ffcf4a' },
@@ -34,12 +43,18 @@ export const SKINS = [
   { id: 'rubyroyal', name: 'Ruby Royal', rank: 11, crystal: true, gem: '#ff5a7a', shirt: '#d6224a', pants: '#3a0b18', skin: '#c98d5c', hair: '#1c1c28', hat: 'tiara', hatColor: '#ff7a95' },
   { id: 'unrealwraith', name: 'Unreal Wraith', rank: 13, crystal: true, gem: '#c79bff', shirt: '#6b3fc9', pants: '#1b1030', skin: '#9c6b43', hair: '#e2c8ff', hat: 'helmet', hatColor: '#a77bff' },
   { id: 'godlyaurora', name: 'Godly Aurora', rank: 15, crystal: true, gem: '#9effc9', shirt: '#4fe0a8', pants: '#16384a', skin: '#f2d0b0', hair: '#fff3c2', hat: 'tiara', hatColor: '#ffe27a' },
+  { id: 'cipher', name: 'Cipher Agent', rank: 4, crystal: true, gem: '#9fc4ff', shirt: '#2b3f66', pants: '#161e30', skin: '#f2d0b0', hair: '#dfe8f5', hat: 'helmet', hatColor: '#9fc4ff' },
   { id: 'champcrystal', name: 'Champion Crystal', rank: 16, crystal: true, champion: true, gem: '#ffffff', shirt: '#bfe9ff', pants: '#4a2f8a', skin: '#e8b083', hair: '#f4fbff', hat: 'crown', hatColor: '#e9f7ff' },
 ];
 
 // The outfit the Volcano boss wears in every match.
 export const LAVA_SKIN = SKINS.find((s) => s.id === 'lava');
 export const GUARD_SKIN = SKINS.find((s) => s.id === 'henchman');
+// Season 2 agency leaders and their guards.
+export const CHALO_SKIN = SKINS.find((s) => s.id === 'chalo');
+export const FRENZY_SKIN = SKINS.find((s) => s.id === 'frenzy');
+export const ORDER_GUARD_SKIN = { shirt: '#2b3f66', pants: '#161e30', skin: '#f2d0b0', hair: '#dfe8f5', hat: 'helmet', hatColor: '#7ea9ff' };
+export const REGIME_GUARD_SKIN = { shirt: '#e6c24a', pants: '#3d310f', skin: '#f5c05a', hair: '#3b2a10', hat: 'helmet', hatColor: '#ffd23f' };
 
 export const GLIDERS = [
   { id: 'classic', name: 'Classic Chute', tier: 0, primary: '#ff7a3d', secondary: '#fff3d2', accent: '#3b2f57', pattern: 'stripes' },
@@ -55,10 +70,17 @@ export const GLIDERS = [
   { id: 'lavalamp', name: 'Lava Lamp', tier: 16, season: 1, primary: '#ff3d2e', secondary: '#ffb020', accent: '#2a1010', pattern: 'dots' },
   { id: 'eruption', name: 'Eruption', tier: 27, season: 1, primary: '#2a1a1a', secondary: '#ff4d1a', accent: '#ffd23f', pattern: 'star' },
   { id: 'scorchwing', name: 'Scorch Wing', tier: 10, season: 1, primary: '#3a2a2a', secondary: '#ff9f43', accent: '#ffd23f', pattern: 'stripes' },
+  { id: 'orderwing', name: 'Order Wing', tier: 6, season: 2, primary: '#2b3f66', secondary: '#9fc4ff', accent: '#12182a', pattern: 'split' },
+  { id: 'regimewing', name: 'Regime Wing', tier: 16, season: 2, primary: '#ffd23f', secondary: '#8a6a12', accent: '#2a200a', pattern: 'star' },
+  { id: 'aurachute', name: 'Gold Aura', tier: 27, season: 2, primary: '#ffd23f', secondary: '#fff3b0', accent: '#a8791a', pattern: 'dots' },
+  { id: 'handlerchute', name: 'Handler Chute', tier: 10, season: 2, primary: '#33405c', secondary: '#dfe8f5', accent: '#9fc4ff', pattern: 'stripes' },
+  { id: 'agencyglide', name: 'Agency Glider', price: 700, season: 2, primary: '#1f2b45', secondary: '#7ea9ff', accent: '#9fc4ff', pattern: 'split' },
+  { id: 'regimeglide', name: 'Regime Glider', price: 700, season: 2, primary: '#ffb830', secondary: '#fff3b0', accent: '#7a5410', pattern: 'star' },
   { id: 'quartzwing', name: 'Quartz Wing', rank: 2, crystal: true, primary: '#dfe9ff', secondary: '#ffffff', accent: '#8fa3c7', pattern: 'prism' },
   { id: 'prismglide', name: 'Diamond Prism', rank: 6, crystal: true, primary: '#7ee0f5', secondary: '#e6fbff', accent: '#1f4a63', pattern: 'prism' },
   { id: 'rubywing', name: 'Ruby Wing', rank: 9, crystal: true, primary: '#d6224a', secondary: '#ff9db0', accent: '#3a0b18', pattern: 'prism' },
   { id: 'unrealveil', name: 'Unreal Veil', rank: 12, crystal: true, primary: '#6b3fc9', secondary: '#e2c8ff', accent: '#1b1030', pattern: 'prism' },
+  { id: 'cipherwing', name: 'Cipher Wing', rank: 7, crystal: true, primary: '#9fc4ff', secondary: '#e6f0ff', accent: '#12182a', pattern: 'prism' },
   { id: 'auroraglide', name: 'Aurora Glider', rank: 15, crystal: true, primary: '#4fe0a8', secondary: '#c6b8ff', accent: '#16384a', pattern: 'prism' },
 ];
 
@@ -75,16 +97,40 @@ export const PICKAXES = [
   { id: 'obsidianedge', name: 'Obsidian Edge', tier: 11, season: 1, head: '#2a2233', handle: '#ff6a2a', glow: '#ff9f43', shape: 'axe' },
   { id: 'magmahammer', name: 'Magma Hammer', tier: 22, season: 1, head: '#ff4d1a', handle: '#2b1d16', glow: '#ffd23f', shape: 'hammer' },
   { id: 'pumicepick', name: 'Pumice Pick', tier: 4, season: 1, head: '#a89a90', handle: '#3a2a24', glow: '#ffb020', shape: 'pick' },
+  { id: 'signalbatons', name: 'Signal Baton', tier: 4, season: 2, head: '#9fc4ff', handle: '#1f2b45', glow: '#dfe8f5', shape: 'pick' },
+  { id: 'ordersplitter', name: 'Order Splitter', tier: 11, season: 2, head: '#7ea9ff', handle: '#161e30', glow: '#c9e0ff', shape: 'axe' },
+  { id: 'crownscepter', name: 'Crown Scepter', tier: 22, season: 2, head: '#ffd23f', handle: '#4a3a12', glow: '#fff3b0', shape: 'hammer' },
+  { id: 'regimeaxe', name: 'Regime Axe', price: 750, season: 2, head: '#e6c24a', handle: '#3d310f', glow: '#fff3d2', shape: 'axe' },
   { id: 'shardpick', name: 'Crystal Shard', rank: 1, crystal: true, head: '#cfe3ff', handle: '#5a6680', glow: '#ffffff', shape: 'crystal' },
   { id: 'citrinepick', name: 'Citrine Pick', rank: 4, crystal: true, head: '#ffcf4a', handle: '#6b4a12', glow: '#fff3c2', shape: 'crystal' },
   { id: 'diamondedge', name: 'Diamond Edge', rank: 7, crystal: true, head: '#9ff3ff', handle: '#1f4a63', glow: '#ffffff', shape: 'crystal' },
   { id: 'rubycleaver', name: 'Ruby Cleaver', rank: 10, crystal: true, head: '#ff3d66', handle: '#3a0b18', glow: '#ffc2cf', shape: 'crystal' },
+  { id: 'cipherpick', name: 'Cipher Cutter', rank: 12, crystal: true, head: '#9fc4ff', handle: '#12182a', glow: '#ffffff', shape: 'crystal' },
   { id: 'godlyhalo', name: 'Godly Halo', rank: 14, crystal: true, head: '#ffe27a', handle: '#16384a', glow: '#ffffff', shape: 'crystal' },
   { id: 'champcrystalpick', name: 'Champion Crystal Pick', rank: 16, crystal: true, champion: true, head: '#f4fbff', handle: '#4a2f8a', glow: '#bfe9ff', shape: 'crystal' },
 ];
 
-// ---- Season 1: Lava Flows
-export const SEASON = { id: 1, name: 'Lava Flows', short: 'Season 1' };
+// ---- Seasons
+export const SEASON1 = { id: 1, name: 'Lava Flows', short: 'Season 1', tier30: 'Lava', hero: 'The Volcano has erupted.' };
+// Season 2 opens Thursday, December 10, 2026 at 2:00 PM Eastern.
+export const SEASON2 = { id: 2, name: 'Agents', short: 'Season 2', tier30: 'Chalo', hero: 'Two agencies are at war.', liveAt: Date.parse('2026-12-10T14:00:00-05:00') };
+
+// ?season=2 previews the next season, ?season=1 keeps the old one.
+function seasonOverride() {
+  try {
+    const q = new URLSearchParams(globalThis.location ? globalThis.location.search : '');
+    const v = q.get('season');
+    if (v === '2') return 2;
+    if (v === '1') return 1;
+  } catch (e) { /* no location */ }
+  return 0;
+}
+export function season2Live() {
+  const o = seasonOverride();
+  if (o) return o === 2;
+  return Date.now() >= SEASON2.liveAt;
+}
+export const SEASON = season2Live() ? SEASON2 : SEASON1;
 export const MAX_TIER = 30;
 // Tiers cost more as you climb: 1,240 xp for tier 1 up to 2,400 for tier 30.
 export function tierCost(t) { return 1200 + 40 * (t + 1); }
@@ -100,18 +146,30 @@ export const PASS_TOTAL_XP = TIER_START[MAX_TIER];
 // Two reward tracks. The free track is open to everyone; the premium track
 // needs the Season 1 pass, which costs PASS_PRICE coins.
 export const PASS_PRICE = 1800;
-const FREE_ITEMS = { 3: ['skin', 'ashwalker'], 6: ['glider', 'emberwing'], 11: ['pickaxe', 'obsidianedge'] };
-const PREMIUM_ITEMS = {
+// Season 1 pass.
+const FREE_ITEMS_S1 = { 3: ['skin', 'ashwalker'], 6: ['glider', 'emberwing'], 11: ['pickaxe', 'obsidianedge'] };
+const PREMIUM_ITEMS_S1 = {
   1: ['skin', 'basalt'], 4: ['pickaxe', 'pumicepick'], 8: ['skin', 'magmaminer'], 10: ['glider', 'scorchwing'],
   13: ['skin', 'cinder'], 16: ['glider', 'lavalamp'], 19: ['skin', 'obsidian'], 22: ['pickaxe', 'magmahammer'],
   24: ['skin', 'henchman'], 27: ['glider', 'eruption'], 30: ['skin', 'lava'],
 };
+// Season 2 pass: Agents. Both agency leaders are on the premium track.
+const FREE_ITEMS_S2 = { 3: ['skin', 'orderrecruit'], 6: ['glider', 'orderwing'], 11: ['pickaxe', 'ordersplitter'] };
+const PREMIUM_ITEMS_S2 = {
+  1: ['skin', 'regimetrooper'], 4: ['pickaxe', 'signalbatons'], 8: ['skin', 'caseofficer'], 10: ['glider', 'handlerchute'],
+  13: ['skin', 'goldagent'], 16: ['glider', 'regimewing'], 19: ['pickaxe', 'crownscepter'], 22: ['skin', 'frenzy'],
+  27: ['glider', 'aurachute'], 28: ['skin', 'chalo'],
+};
+const FREE_ITEMS = SEASON.id === 2 ? FREE_ITEMS_S2 : FREE_ITEMS_S1;
+const PREMIUM_ITEMS = SEASON.id === 2 ? PREMIUM_ITEMS_S2 : PREMIUM_ITEMS_S1;
 const KIND_POOLS = { skin: SKINS, glider: GLIDERS, pickaxe: PICKAXES };
 function itemReward(t, track, kind, id) {
   const it = KIND_POOLS[kind].find((x) => x.id === id);
   return { tier: t, track, type: kind, id, label: it.name + (kind === 'skin' ? '' : kind === 'glider' ? ' glider' : ' pickaxe'), boss: !!it.boss };
 }
-const titles = ['Ember', 'Scorched', 'Molten', 'Magma', 'Volcanic'];
+const titles = SEASON.id === 2
+  ? ['Agent', 'Operative', 'Handler', 'Chief', 'Director']
+  : ['Ember', 'Scorched', 'Molten', 'Magma', 'Volcanic'];
 export const FREE_PASS = (() => {
   const out = [];
   for (let t = 1; t <= MAX_TIER; t++) {
@@ -198,7 +256,7 @@ export function itemById(kind, id) {
 import { dayKey, dailyChallenges, evValue } from './challenges.js';
 
 const SAVE_KEY = 'dropzone-royale-profile-v1';
-const SEASON_ID = 1;
+const SEASON_ID = SEASON.id;
 
 function defaults() {
   return {

@@ -132,8 +132,20 @@ function isGeared(bot, game) {
 }
 
 function bossAlive(game) {
-  const b = game.boss;
-  return !!b && b.alive && !b.downed;
+  const list = game.bosses && game.bosses.length ? game.bosses : [game.boss];
+  return list.some((b) => b && b.alive && !b.downed);
+}
+
+// The boss worth rushing: the closest one still standing to this bot.
+function bossNearest(bot, game) {
+  const list = game.bosses && game.bosses.length ? game.bosses : [game.boss];
+  let best = null, bd = Infinity;
+  for (const b of list) {
+    if (!b || !b.alive || b.downed) continue;
+    const d = dist(bot.x, bot.y, b.x, b.y);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
 }
 
 // The safe zone a bot should plan around: the next circle while it shrinks.
@@ -293,6 +305,19 @@ function setCState(bot, s, t) {
   if (s === 'hide') { bot.cover = null; bot.coverAt = 0; bot.hideFor = 0; }
 }
 
+// Best consumable for the damage taken: shield pots first, then health.
+function useBestHeal(bot) {
+  if (bot.shield < bot.maxShield * 0.85 && (bot.bigPots || 0) > 0) return bot.startHeal('big');
+  if (bot.shield < bot.maxShield * 0.85 && (bot.smallPots || 0) > 0) return bot.startHeal('small');
+  if (bot.hp < bot.maxHp * 0.8 && bot.heals > 0) return bot.startHeal('medkit');
+  if (bot.hp < bot.maxHp * 0.8 && (bot.bandages || 0) > 0) return bot.startHeal('bandage');
+  if (wantHeal(bot)) {
+    if (bot.heals > 0) return bot.startHeal('medkit');
+    if ((bot.bandages || 0) > 0) return bot.startHeal('bandage');
+  }
+  return false;
+}
+
 // Fight -> hide (reload, heal, after a peek) -> peek back out -> fight.
 // Flee when hurt with no heals or out of ammo.
 function combatState(bot, game, tgt, d, vis, dt) {
@@ -350,7 +375,8 @@ function combatMove(bot, game, tgt, d, vis, dt) {
     bot.hidden = !vis;
     if (!vis) {
       // Out of sight: patch up and top off the mag.
-      if (bot.heals > 0 && !bot.healT && wantHeal(bot)) bot.startHeal();
+      if (!bot.healT && wantHeal(bot)) useBestHeal(bot);
+
       else if (w && w.mag < w.def.mag && !bot.reloadT && (bot.ammo[w.def.ammo] || 0) > 0) bot.startReload(game);
     }
     if (bot.cover) {
@@ -551,7 +577,7 @@ export function updateBot(bot, game, dt) {
       // Allies save kits for a mate who is worse off.
       const hurtMate = bot.heals > 0 && standingMates(bot, game)
         .some((m) => m !== bot && m.heals === 0 && m.hp < 62 && dist(bot.x, bot.y, m.x, m.y) < 460);
-      if (!hurtMate && wantHeal(bot)) bot.startHeal();
+      if (!hurtMate && wantHeal(bot)) useBestHeal(bot);
       const w = bot.weapon;
       if (!bot.healT && w && w.mag < w.def.mag * 0.7 && !bot.reloadT && (bot.ammo[w.def.ammo] || 0) > 0) bot.startReload(game);
     }
@@ -1375,7 +1401,7 @@ function decideGoalRaw(bot, game) {
   if (bot.bossRush && bossUp && !unarmed && bot.hp + bot.shield >= 70) {
     const quick = nearestWeaponItem(bot, game, weaponValue(bot), bot.weaponCount() < 2 ? 420 : 240);
     if (quick) { bot.lootGoal = quick; bot.goal = quick; bot.goalT = 2; return; }
-    const b = game.boss;
+    const b = bossNearest(bot, game) || game.boss;
     bot.goal = { x: b.x + rand(170, -170), y: b.y + rand(170, -170), sprint: 1.08 };
     bot.goalT = rand(2, 3.5);
     return;
@@ -1550,6 +1576,12 @@ function nearestWeaponItem(bot, game, curValue, radius = 640) {
     } else if (it.kind === 'heal') {
       if (!want) continue;
       score += 2.4;
+    } else if (it.kind === 'consumable') {
+      const cap = it.type === 'big' ? 2 : it.type === 'small' ? 4 : 8;
+      const have = bot[it.type === 'bandage' ? 'bandages' : it.type === 'small' ? 'smallPots' : 'bigPots'] || 0;
+      if (have >= cap) continue;
+      if (!want) continue;
+      score += it.type === 'bandage' ? 1.9 : 2.1;
     } else if (it.kind === 'ammo') {
       if (bot.weapon && it.ammo !== bot.weapon.def.ammo && !bot.weapons.some((w) => w && w.def.ammo === it.ammo)) continue;
       score += 0.9;
@@ -1718,6 +1750,14 @@ export function updateNpc(bot, game, dt) {
   if (!bot.alive) return;
   bot.updateTimers(dt, game);
   if (!bot.alive) return;
+  // Agency leaders top themselves up: shield pots first, then health.
+  if (bot.boss && bot.healT <= 0 && (!bot.target || !bot.target.alive || dist(bot.x, bot.y, bot.target.x, bot.target.y) > 700)) {
+    if (bot.shield < bot.maxShield * 0.5 && (bot.bigPots > 0 || bot.smallPots > 0)) {
+      bot.startHeal(bot.bigPots > 0 ? 'big' : 'small');
+    } else if (bot.hp < bot.maxHp * 0.6 && bot.heals > 0) {
+      bot.startHeal('medkit');
+    }
+  }
   bot.thinkT = (bot.thinkT || 0) - dt;
   const post = bot.post || { x: bot.x, y: bot.y };
   const leash = bot.leash || 700;

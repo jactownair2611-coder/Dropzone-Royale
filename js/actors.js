@@ -83,6 +83,10 @@ export class Actor {
     this.dmgMult = opts.isBot ? this.skill.dmg : 1;
     this.ammo = { light: 0, heavy: 0, shells: 0, rockets: 0 };
     this.heals = 0;
+    // Season 2 consumables.
+    this.bandages = 0;
+    this.smallPots = 0;
+    this.bigPots = 0;
     this.fireCd = 0;
     this.reloadT = 0;
     this.reloadTotal = 0;
@@ -253,21 +257,50 @@ export class Actor {
     return amount;
   }
 
-  startHeal() {
-    if (this.downed) return false;
-    if (this.healT > 0 || this.heals <= 0) return false;
-    if (this.hp >= this.maxHp && this.shield >= this.maxShield) return false;
-    this.healKind = 'medkit';
-    this.healT = 2.8;
+  // Med kits, bandages and shield potions all channel for a moment, then pay
+  // out. Each kind has its own stack and its own time.
+  static HEAL_TIME = { medkit: 2.8, bandage: 1.9, small: 2.2, big: 3.6 };
+
+  healCountFor(kind) {
+    if (kind === 'bandage') return this.bandages;
+    if (kind === 'small') return this.smallPots;
+    if (kind === 'big') return this.bigPots;
+    return this.heals;
+  }
+
+  canHealKind(kind) {
+    if (this.downed || this.healT > 0) return false;
+    if (this.healCountFor(kind) <= 0) return false;
+    if (kind === 'bandage' || kind === 'medkit') return this.hp < this.maxHp || this.shield < this.maxShield;
+    return this.shield < this.maxShield;
+  }
+
+  startHeal(kind = 'medkit') {
+    if (!this.canHealKind(kind)) return false;
+    this.healKind = kind;
+    this.healT = Actor.HEAL_TIME[kind] || 2.8;
+    this.healTotal = this.healT;
     this.reloadT = 0;
     return true;
   }
 
   applyHeal() {
+    const kind = this.healKind || 'medkit';
     if (this.ev) this.ev.heals = (this.ev.heals || 0) + 1;
-    this.heals = Math.max(0, this.heals - 1);
-    this.hp = Math.min(this.maxHp, this.hp + 45);
-    this.shield = Math.min(this.maxShield, this.shield + 25);
+    if (kind === 'bandage') {
+      this.bandages = Math.max(0, this.bandages - 1);
+      this.hp = Math.min(this.maxHp, this.hp + 20);
+    } else if (kind === 'small') {
+      this.smallPots = Math.max(0, this.smallPots - 1);
+      this.shield = Math.min(this.maxShield, this.shield + 25);
+    } else if (kind === 'big') {
+      this.bigPots = Math.max(0, this.bigPots - 1);
+      this.shield = Math.min(this.maxShield, this.shield + 50);
+    } else {
+      this.heals = Math.max(0, this.heals - 1);
+      this.hp = Math.min(this.maxHp, this.hp + 45);
+      this.shield = Math.min(this.maxShield, this.shield + 25);
+    }
     this.healT = 0;
     this.healKind = null;
   }

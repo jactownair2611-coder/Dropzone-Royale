@@ -3,10 +3,13 @@ import {
 } from './util.js';
 import { World } from './world.js';
 import { Actor, BOT_NAMES, rollSkill, SKILLS } from './actors.js';
-import { SKINS, GLIDERS, PICKAXES, LAVA_SKIN, GUARD_SKIN } from './meta.js';
+import {
+  SKINS, GLIDERS, PICKAXES, LAVA_SKIN, GUARD_SKIN,
+  CHALO_SKIN, FRENZY_SKIN, ORDER_GUARD_SKIN, REGIME_GUARD_SKIN, season2Live, SEASON,
+} from './meta.js';
 import { updateBot, updateNpc } from './bots.js';
 import { Car, rollCarType } from './cars.js';
-import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel, MYTHIC, LEGENDARY } from './weapons.js';
+import { makeWeapon, rollRarity, RARITIES, AMMO, weaponLabel, MYTHIC, LEGENDARY, WEAPONS } from './weapons.js';
 import { QUEST_NPCS, WEAPON_CLASS, recordFind } from './challenges.js';
 import { mulberry32 } from './util.js';
 
@@ -27,6 +30,10 @@ const STORM_PHASES = [
 // The Volcano boss and the guards in his fortress share a team that never
 // counts toward players left, placement or the win check.
 export const BOSS_TEAM = 999;
+// Season 2: the two agencies hold their own bases and, technically, are at war
+// with everyone, including each other.
+export const ORDER_TEAM = 901;
+export const REGIME_TEAM = 902;
 export const HENCHMEN = 7;
 // Supply drops: five crates per match, each carrying only legendary guns.
 const SUPPLY_TIMES = [115, 190, 265, 345, 430];
@@ -38,6 +45,7 @@ export const MODES = {
   solo: { id: 'solo', name: 'Solo', teamSize: 1, blurb: '100 players, no help' },
   duo: { id: 'duo', name: 'Duo', teamSize: 2, blurb: '50 duos, one ally bot' },
   squad: { id: 'squad', name: 'Squad', teamSize: 4, blurb: '25 squads, three ally bots' },
+  brawl: { id: 'brawl', name: 'Team Brawl', teamSize: 50, blurb: '50 v 50, last half standing', casual: true },
 };
 
 export const TEAM_COLORS = [
@@ -49,6 +57,8 @@ const LOOT_BY_WEAPON = {
   pistol: 16, smg: 16, uzi: 13, ar: 15, burst: 11, dmr: 8, lmg: 6,
   shotgun: 12, tactical: 8, sniper: 6, deagle: 6, minigun: 2, rpg: 3, launcher: 3,
   flamer: 6, hsniper: 3, drum: 5, cinder: 10,
+  // Season 2 arsenal.
+  crossbow: 5, hypershot: 10, car: 12, dhsmg: 9, vsniper: 4,
 };
 
 export const REVIVE_TIME = 3.6;
@@ -101,8 +111,9 @@ export class Game {
     this.netAlive = null;
     const modeDef = MODES[mode] || MODES.solo;
     const teamSize = modeDef.teamSize;
-    this.world = new World(opts.seed);
-    this.ranked = !!opts.ranked;
+    this.season2 = season2Live();
+    this.world = new World(opts.seed, { season2: this.season2 });
+    this.ranked = !!opts.ranked && !modeDef.casual;
     this.rankIdx = opts.rankIdx || 0;
     this.headless = !!opts.headless;
     this.time = 0;
@@ -315,6 +326,33 @@ export class Game {
         }
       }
     }
+    // Season 2: the same rush logic, but aimed at each agency base.
+    if (this.world.bases && this.world.bases.length) {
+      const rushers = [];
+      for (let t = teamCount - 1; t >= 1 && rushers.length < this.world.bases.length * 2; t--) rushers.push(t);
+      this.world.bases.forEach((base, bi) => {
+        const team = rushers[bi * 2] ?? rushers[bi * 2 + 1];
+        if (team == null) return;
+        let bestF = 0.5, bestFD = Infinity;
+        for (let f = 0.02; f <= 0.9; f += 0.01) {
+          const d = dist(path.sx + (path.ex - path.sx) * f, path.sy + (path.ey - path.sy) * f, base.x, base.y);
+          if (d < bestFD) { bestFD = d; bestF = f; }
+        }
+        const jt = clamp(bestF * this.bus.dur + rand(-4, 4), 3, this.bus.dur - 8);
+        const jx = path.sx + (path.ex - path.sx) * (jt / this.bus.dur);
+        const jy = path.sy + (path.ey - path.sy) * (jt / this.bus.dur);
+        const a = Math.atan2(jy - base.y, jx - base.x) + rand(-0.9, 0.9);
+        const r = base.half + rand(200, 600);
+        const spot = this.world.landClamp(base.x + Math.cos(a) * r, base.y + Math.sin(a) * r, 200);
+        for (const b of this.actors) {
+          if (b.team !== team) continue;
+          b.bossRush = true;
+          b.jumpAt = jt + rand(0, 1.2);
+          b.landX = spot.x;
+          b.landY = spot.y;
+        }
+      });
+    }
     this.teams = teamCount;
     this.pings = [];
     this.cars = [];
@@ -335,6 +373,7 @@ export class Game {
     this.spawnLoot();
     this.spawnCars();
     this.spawnFortress(idx);
+    this.spawnAgencies(idx);
     this.supply = SUPPLY_TIMES.map((t) => ({ at: t + rand(12, -12), done: false }));
     this.lavaT = 0;
     this.bossDown = false;
@@ -452,6 +491,112 @@ export class Game {
       this.actors.push(g);
       this.npcs.push(g);
     }
+  }
+
+  // Season 2: Chalo holds Chalo's Keep, Frenzy holds Frenzy Fortress. They are
+  // separate teams, so the two agencies fight each other as well as you.
+  spawnAgencies(startId) {
+    this.bosses = [];
+    if (!this.season2) return;
+    const bases = this.world.bases || [];
+    const plan = [
+      {
+        base: bases.find((b) => /Chalo/i.test(b.name)), name: 'Chalo', team: REGIME_TEAM,
+        skin: CHALO_SKIN, guardSkin: REGIME_GUARD_SKIN, color: '255,205,60', hex: '#ffcd3c',
+        guns: ['crossbow', 'hypershot', 'car', 'crossbow', 'dhsmg', 'hypershot', 'car'],
+        load: (b) => {
+          b.weapons[0] = makeWeapon('crossbow', MYTHIC);
+          b.weapons[1] = makeWeapon('pistol', MYTHIC);
+          b.slot = 0;
+          b.ammo.heavy = 120; b.ammo.light = 120; b.ammo.shells = 60;
+          b.heals = 2; b.bigPots = 3; b.smallPots = 2;
+        },
+      },
+      {
+        base: bases.find((b) => /Frenzy/i.test(b.name)), name: 'Frenzy', team: ORDER_TEAM,
+        skin: FRENZY_SKIN, guardSkin: ORDER_GUARD_SKIN, color: '130,170,255', hex: '#82aaff',
+        guns: ['dhsmg', 'dhsmg', 'car', 'hypershot', 'vsniper', 'car', 'dhsmg'],
+        load: (b) => {
+          b.weapons[0] = makeWeapon('dhsmg', MYTHIC);
+          b.weapons[1] = makeWeapon('dhsmg', MYTHIC);
+          b.slot = 0;
+          b.ammo.light = 400; b.ammo.shells = 40; b.ammo.heavy = 30;
+          b.heals = 4; b.bandages = 6;
+        },
+      },
+    ];
+    let id = startId + 2000;
+    this.agencyNpcIds = [];
+    for (const spec of plan) {
+      const f = spec.base;
+      if (!f || !f.boss) continue;
+      const boss = new Actor({
+        id: id++, name: spec.name, isBot: true, team: spec.team, x: f.boss.x, y: f.boss.y,
+        preset: spec.skin || GUARD_SKIN, skill: SKILLS.elite || SKILLS.veteran,
+        glider: GLIDERS[0], tool: PICKAXES[0],
+      });
+      boss.npc = true;
+      boss.boss = true;
+      boss.bossName = spec.name.toUpperCase();
+      boss.auraColor = spec.color;
+      boss.bossHex = spec.hex;
+      boss.agency = spec.name;
+      boss.state = 'ground';
+      boss.maxHp = 200; boss.hp = 200;
+      boss.maxShield = 100; boss.shield = 100;
+      boss.r = 24;
+      boss.speed = 168;
+      boss.dmgMult = 0.62;
+      spec.load(boss);
+      boss.post = { x: f.boss.x, y: f.boss.y };
+      boss.leash = 900;
+      boss.thinkT = 0;
+      this.actors.push(boss);
+      this.npcs.push(boss);
+      this.bosses.push(boss);
+      this.agencyNpcIds.push(boss.id);
+      if (!this.boss) this.boss = boss;
+      for (let i = 0; i < HENCHMEN; i++) {
+        const post = f.posts[i % f.posts.length] || { x: f.boss.x + rand(-200, 200), y: f.boss.y + rand(-200, 200) };
+        const g = new Actor({
+          id: id++, name: `${spec.name} Guard ${i + 1}`, isBot: true, team: spec.team,
+          x: post.x, y: post.y, preset: spec.guardSkin, skill: SKILLS.regular,
+          glider: GLIDERS[0], tool: PICKAXES[0],
+        });
+        g.npc = true;
+        g.henchman = true;
+        g.bossTeam = spec.team;
+        g.state = 'ground';
+        g.maxHp = 100; g.hp = 100;
+        g.maxShield = 0; g.shield = 0;
+        g.speed = 178;
+        g.dmgMult = 0.4;
+        const gun = makeWeapon(spec.guns[i % spec.guns.length], randInt(1, 2));
+        g.weapons[0] = gun;
+        g.slot = 0;
+        g.giveAmmo(gun.def.ammo, 400);
+        g.heals = 0;
+        g.post = { x: post.x, y: post.y };
+        g.leash = 760;
+        g.thinkT = rand(0.5);
+        g.strafeDir = Math.random() < 0.5 ? 1 : -1;
+        this.actors.push(g);
+        this.npcs.push(g);
+        this.agencyNpcIds.push(g.id);
+      }
+    }
+  }
+
+  // The boss the HUD should show: whoever is closer, Lava or an agency leader.
+  hudBoss() {
+    const p = this.player;
+    let best = null, bd = Infinity;
+    for (const b of [this.boss, ...(this.bosses || [])]) {
+      if (!b || !b.alive) continue;
+      const d = p ? dist(p.x, p.y, b.x, b.y) : 0;
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best ? { boss: best, d: bd } : null;
   }
 
   // Five supply crates parachute in during the match, somewhere in the safe zone.
@@ -638,6 +783,10 @@ export class Game {
         const type = pick(['light', 'light', 'heavy', 'heavy', 'shells']);
         const amount = type === 'shells' ? randInt(8, 16) : type === 'heavy' ? randInt(24, 42) : randInt(26, 46);
         this.items.push({ kind: 'ammo', x: spot.x, y: spot.y, ammo: type, amount, bob: rand(TAU) });
+      } else if (this.season2 && r < 0.9) {
+        const type = pick(['bandage', 'bandage', 'small', 'big']);
+        const amount = type === 'bandage' ? randInt(3, 5) : 1;
+        this.items.push({ kind: 'consumable', type, x: spot.x, y: spot.y, amount, bob: rand(TAU) });
       } else {
         this.items.push({ kind: 'heal', x: spot.x, y: spot.y, amount: 1, bob: rand(TAU) });
       }
@@ -1174,6 +1323,18 @@ export class Game {
           this.sfx.pickup(1);
           this.toastFor(a, `Med kit x${it.amount || 1}`);
         }
+      } else if (it.kind === 'consumable') {
+        const cap = it.type === 'bandage' ? 8 : it.type === 'small' ? 4 : 2;
+        const field = it.type === 'bandage' ? 'bandages' : it.type === 'small' ? 'smallPots' : 'bigPots';
+        const have = a[field] || 0;
+        if (have >= cap) continue;
+        a[field] = Math.min(cap, have + (it.amount || 1));
+        it.taken = true;
+        if (!a.isBot) {
+          this.sfx.pickup(1);
+          const label = it.type === 'bandage' ? 'Bandages' : it.type === 'small' ? 'Small shield pot' : 'Big shield pot';
+          this.toastFor(a, `${label} x${it.amount || 1}`);
+        }
       }
     }
   }
@@ -1216,6 +1377,17 @@ export class Game {
       it.taken = true;
       this.sfx.pickup(0);
       return `+${it.amount} ${AMMO[it.ammo].name}`;
+    }
+    if (it.kind === 'consumable') {
+      const cap = it.type === 'bandage' ? 8 : it.type === 'small' ? 4 : 2;
+      const field = it.type === 'bandage' ? 'bandages' : it.type === 'small' ? 'smallPots' : 'bigPots';
+      const have = p[field] || 0;
+      if (have >= cap) return null;
+      p[field] = Math.min(cap, have + (it.amount || 1));
+      it.taken = true;
+      this.sfx.pickup(1);
+      const label = it.type === 'bandage' ? 'Bandages' : it.type === 'small' ? 'Small shield pot' : 'Big shield pot';
+      return `${label} x${it.amount || 1}`;
     }
     if (it.kind === 'heal') {
       if (p.heals >= HEAL_STACK) return null;
@@ -1548,21 +1720,34 @@ export class Game {
   // Boss and guards never count as players: no placement, no kill count.
   eliminateNpc(victim, killer) {
     if (victim.boss) {
-      this.bossDown = true;
-      // Lava drops a mythic sniper, a mythic pistol and a med kit.
-      const drops = [makeWeapon('sniper', MYTHIC), makeWeapon('pistol', MYTHIC)];
+      if (!victim.agency) this.bossDown = true;
+      // Each leader drops the mythic kit he fights with.
+      const agency = victim.agency;
+      const guns = agency === 'Chalo' ? ['crossbow', 'crossbow']
+        : agency === 'Frenzy' ? ['dhsmg', 'dhsmg']
+          : ['sniper', 'pistol'];
+      const drops = guns.map((id) => makeWeapon(id, MYTHIC));
       drops.forEach((w, i) => {
-        const a = (i / 2) * TAU + 0.6;
+        const a = (i / drops.length) * TAU + 0.6;
         this.items.push({ kind: 'weapon', x: victim.x + Math.cos(a) * 40, y: victim.y + Math.sin(a) * 40, weap: w, bob: rand(TAU) });
       });
-      this.items.push({ kind: 'heal', x: victim.x, y: victim.y + 40, amount: 1, bob: rand(TAU) });
+      if (agency === 'Chalo') {
+        this.items.push({ kind: 'consumable', type: 'big', x: victim.x, y: victim.y + 40, amount: 1, bob: rand(TAU) });
+        this.items.push({ kind: 'consumable', type: 'small', x: victim.x + 30, y: victim.y + 40, amount: 1, bob: rand(TAU) });
+      } else if (agency === 'Frenzy') {
+        this.items.push({ kind: 'heal', x: victim.x, y: victim.y + 40, amount: 2, bob: rand(TAU) });
+        this.items.push({ kind: 'consumable', type: 'bandage', x: victim.x + 30, y: victim.y + 40, amount: 4, bob: rand(TAU) });
+      } else {
+        this.items.push({ kind: 'heal', x: victim.x, y: victim.y + 40, amount: 1, bob: rand(TAU) });
+      }
       this.items.push({ kind: 'ammo', x: victim.x - 36, y: victim.y - 30, ammo: 'heavy', amount: 24, bob: rand(TAU) });
       this.items.push({ kind: 'ammo', x: victim.x + 36, y: victim.y - 30, ammo: 'light', amount: 60, bob: rand(TAU) });
       this.ring(victim.x, victim.y, '#ff4d2e', 90);
       this.burst(victim.x, victim.y, '#ff7a1a', 40, 320, 0.8, 6);
       if (killer) killer.bossKill = true;
+      this.bossName = victim.bossName || 'Lava';
       if (killer === this.player) { this.sfx.kill(); this.shake(12); }
-      this.toast(killer === this.player ? 'You defeated Lava. Mythic loot dropped' : `${killer ? killer.name : 'Someone'} defeated Lava`);
+      this.toast(killer === this.player ? `You defeated ${this.bossName}. Mythic loot dropped` : `${killer ? killer.name : 'Someone'} defeated ${this.bossName}`);
     } else {
       const w = victim.weapon;
       if (w) this.items.push({ kind: 'weapon', x: victim.x + rand(20, -20), y: victim.y + rand(20, -20), weap: w, bob: rand(TAU) });
@@ -1593,6 +1778,7 @@ export class Game {
       seconds: Math.round(this.time),
       revives: p.revives || 0,
       bossKill: !!p.bossKill,
+      bossName: this.bossName || 'Lava',
       guards: p.guardKills || 0,
       ranked: this.ranked,
       crowned: !!p.crown,
@@ -1615,6 +1801,7 @@ export class Game {
       seconds: Math.round(this.time),
       revives: p.revives || 0,
       bossKill: !!p.bossKill,
+      bossName: this.bossName || 'Lava',
       guards: p.guardKills || 0,
       ranked: this.ranked,
       crowned: !!p.crown,
@@ -1648,7 +1835,9 @@ function weaponValueOf(w) {
 }
 
 function weightedWeapon() {
-  const entries = Object.entries(LOOT_BY_WEAPON);
+  const s2 = season2Live();
+  const entries = Object.entries(LOOT_BY_WEAPON)
+    .filter(([id]) => s2 || (WEAPONS[id] && WEAPONS[id].season !== 2));
   const total = entries.reduce((s, [, w]) => s + w, 0);
   let r = Math.random() * total;
   for (const [id, w] of entries) {

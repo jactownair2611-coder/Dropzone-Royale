@@ -7,7 +7,7 @@ import { RARITIES, weaponLabel, AMMO } from './weapons.js';
 import {
   profile, SKINS, GLIDERS, PICKAXES, SHOP_SKINS, SHOP_GLIDERS, SHOP_PICKAXES,
   ITEM_POOLS, itemById, PASS, MAX_TIER, FREE_PASS, PREMIUM_PASS, PASS_PRICE,
-  RANKS, MAX_RANK, RANK_REWARDS,
+  RANKS, MAX_RANK, RANK_REWARDS, SEASON, season2Live,
 } from './meta.js';
 import { QUEST_NPCS, dayKey, msToReset } from './challenges.js';
 import { net } from './net.js';
@@ -29,6 +29,9 @@ const ui = {
   toolSlot: document.querySelector('#weaponbar .slot.tool'),
   toolName: el('toolName'),
   medkit: el('medkitCount'), wood: el('woodCount'),
+  bandage: el('bandageCount'), smallPot: el('smallPotCount'), bigPot: el('bigPotCount'),
+  passSeasonHead: el('passSeasonHead'), passGoal: el('passGoal'),
+  bossName: el('bossName'),
   dropHint: el('dropHint'), prompt: el('prompt'), promptText: el('promptText'), promptFill: el('promptFill'),
   toast: el('toast'), crosshair: el('crosshair'), debug: el('debug'),
   endTitle: el('endTitle'), endSub: el('endSub'), endKills: el('endKills'),
@@ -78,6 +81,24 @@ const input = {
 let phase = 'menu';
 let paused = false;
 let selectedMode = 'solo';
+
+// Season 2 only appears once it goes live (or with ?season=2 in the URL).
+const SEASON_TWO = season2Live();
+function applySeasonUi() {
+  document.body.classList.toggle('season2', SEASON_TWO);
+  const hero1 = el('seasonHero1');
+  const hero2 = el('seasonHero2');
+  if (hero1) hero1.classList.toggle('hidden', SEASON_TWO);
+  if (hero2) hero2.classList.toggle('hidden', !SEASON_TWO);
+  for (const n of document.querySelectorAll('.s1c')) n.classList.toggle('hidden', SEASON_TWO);
+  for (const n of document.querySelectorAll('.s2c')) n.classList.toggle('hidden', !SEASON_TWO);
+  const brawl = ui.modeRow && ui.modeRow.querySelector('[data-mode="brawl"]');
+  if (brawl && !SEASON_TWO && selectedMode === 'brawl') {
+    selectedMode = 'solo';
+    syncModeCards();
+  }
+}
+applySeasonUi();
 let playType = 'casual';
 let questCardT = 0;
 let selectedServer = 1;
@@ -99,6 +120,8 @@ function refreshMeta() {
   ui.menuPassFill.style.width = `${Math.round(((t + prog.pct) / MAX_TIER) * 100)}%`;
   ui.passXp.textContent = t >= MAX_TIER ? 'Season pass complete' : `${prog.into} / ${prog.need} xp`;
   if (ui.seasonReset) ui.seasonReset.classList.toggle('hidden', !profile.seasonReset);
+  if (ui.passSeasonHead) ui.passSeasonHead.textContent = `Season ${SEASON.id} pass`;
+  if (ui.passGoal) ui.passGoal.innerHTML = `Tier ${MAX_TIER} unlocks the <b>${SEASON.tier30 || SEASON.name}</b> outfit`;
   ui.careerMatches.textContent = String(profile.matches);
   ui.careerWins.textContent = String(profile.wins);
   ui.careerKills.textContent = String(profile.kills);
@@ -251,8 +274,8 @@ function setTab(tab) {
   const subs = {
     shop: 'Spend coins on outfits, gliders and pickaxes',
     locker: 'Equip anything you own from the shop, the pass or Ranked',
-    pass: `Season 1: Lava Flows. A free path for everyone, a premium path for ${PASS_PRICE} coins`,
-    ranked: 'Climb 17 ranks from Rookie to Crystal and earn crystal gear',
+    pass: `Season ${SEASON.id}: ${SEASON.name}. A free path for everyone, a premium path for ${PASS_PRICE} coins`,
+    ranked: SEASON_TWO ? 'Climb 17 ranks for crystal gear, plus new Cipher rewards at ranks 4, 7 and 12' : 'Climb 17 ranks from Rookie to Crystal and earn crystal gear',
     quests: '12 challenges from 4 quest givers. They change every day at midnight',
   };
   ui.shopTitle.textContent = titles[tab];
@@ -405,7 +428,7 @@ function endMatch(serverResult = null) {
   ui.tierUp.classList.toggle('hidden', earned.tierAfter === earned.tierBefore);
   if (ui.bossBonus) {
     ui.bossBonus.classList.toggle('hidden', !res.bossKill && !res.guards);
-    ui.bossBonus.textContent = res.bossKill ? 'Lava defeated' : `${res.guards} guards down`;
+    ui.bossBonus.textContent = res.bossKill ? `${res.bossName || 'Lava'} defeated` : `${res.guards} guards down`;
   }
   if (profile.seasonReset) { profile.seasonReset = false; }
   if (earned.tierAfter > earned.tierBefore) ui.tierUp.textContent = `Tier ${earned.tierAfter} unlocked`;
@@ -498,6 +521,9 @@ window.addEventListener('keydown', (e) => {
   if (k >= '1' && k <= '5') act = { type: 'slot', n: Number(k) - 1 };
   if (k === '6') act = { type: 'tool' };
   if (k === 'h') act = { type: 'heal' };
+  if (k === 'b') act = { type: 'bandage' };
+  if (k === 'v') act = { type: 'smallpot' };
+  if (k === 'n') act = { type: 'bigpot' };
   if (k === 'q') act = { type: 'drop' };
   if (k === 'f') act = { type: 'build' };
   if (k === 'e') act = { type: 'use' };
@@ -640,13 +666,17 @@ function setBuildMode(on) {
 }
 
 function updateSeasonHud(p) {
-  const boss = game.boss;
-  const near = boss && boss.alive && p && dist(p.x, p.y, boss.x, boss.y) < 1300;
-  ui.bossBar.classList.toggle('hidden', !near);
-  if (near) {
+  const pickBoss = game.hudBoss ? game.hudBoss() : (game.boss ? { boss: game.boss, d: dist(p.x, p.y, game.boss.x, game.boss.y) } : null);
+  const boss = pickBoss && pickBoss.d < 1300 ? pickBoss.boss : null;
+  ui.bossBar.classList.toggle('hidden', !boss);
+  if (boss) {
     ui.bossHpFill.style.width = `${clamp(boss.hp / boss.maxHp, 0, 1) * 100}%`;
-    ui.bossShieldFill.style.width = `${clamp(boss.shield / boss.maxShield, 0, 1) * 100}%`;
-    const guards = (game.npcs || []).filter((n) => n.alive && n !== boss).length;
+    ui.bossShieldFill.style.width = `${clamp(boss.maxShield ? boss.shield / boss.maxShield : 0, 0, 1) * 100}%`;
+    if (ui.bossName) {
+      ui.bossName.textContent = boss.bossName || 'LAVA';
+      ui.bossName.style.color = boss.bossHex || '';
+    }
+    const guards = (game.npcs || []).filter((n) => n.alive && n !== boss && n.team === boss.team).length;
     ui.bossGuards.textContent = guards ? `${guards} of ${HENCHMEN} guards left` : 'All guards down';
   }
   let best = null, bd = Infinity;
@@ -671,9 +701,16 @@ function updateHud() {
   ui.killCount.textContent = String(p.kills);
   ui.medkit.textContent = String(p.heals);
   ui.wood.textContent = String(p.wood);
+  if (ui.bandage) ui.bandage.textContent = String(p.bandages || 0);
+  if (ui.smallPot) ui.smallPot.textContent = String(p.smallPots || 0);
+  if (ui.bigPot) ui.bigPot.textContent = String(p.bigPots || 0);
+  const counts = {
+    medkit: p.heals, wood: p.wood, bandage: p.bandages || 0,
+    smallpot: p.smallPots || 0, bigpot: p.bigPots || 0,
+  };
   for (const node of document.querySelectorAll('.heal')) {
     const kind = node.dataset.heal;
-    const usable = kind === 'wood' ? p.wood >= 25 : p.heals > 0;
+    const usable = kind === 'wood' ? p.wood >= 25 : counts[kind] > 0;
     node.classList.toggle('usable', usable && p.healT <= 0 && !p.downed);
   }
 
@@ -799,7 +836,8 @@ function updateHud() {
 
   if (p.state === 'fall') ui.dropHint.classList.add('hidden');
   if (p.healT > 0) {
-    ui.toast.textContent = 'Using med kit';
+    const HEAL_TEXT = { medkit: 'Using med kit', bandage: 'Wrapping bandages', small: 'Sipping a small shield', big: 'Sipping a big shield' };
+    ui.toast.textContent = HEAL_TEXT[p.healKind] || 'Using med kit';
     ui.toast.classList.add('show');
   }
 }
@@ -928,12 +966,14 @@ ui.modeRow.addEventListener('click', (e) => {
   if (!card) return;
   selectedMode = card.dataset.mode;
   for (const c of ui.modeRow.querySelectorAll('.mode-card')) c.classList.toggle('active', c === card);
-  ui.menuBots.textContent = String(selectedMode === 'solo' ? 99 : selectedMode === 'duo' ? 98 : 96);
+  // Team Brawl is casual only: bounce ranked back to casual.
+  if (MODES[selectedMode] && MODES[selectedMode].casual && playType === 'ranked') setPlayType('casual');
+  ui.menuBots.textContent = modeRivals();
 });
 window.addEventListener('resize', () => renderer.resize());
 
 // ---------------------------------------------------------------- online
-const MODE_NAMES = { solo: 'Solo', duo: 'Duo', squad: 'Squad' };
+const MODE_NAMES = { solo: 'Solo', duo: 'Duo', squad: 'Squad', brawl: 'Team Brawl' };
 let onlinePollT = null;
 let serverInfo = null;
 
@@ -1154,7 +1194,12 @@ function setPlayType(t) {
 }
 function syncModeCards() {
   for (const c of ui.modeRow.querySelectorAll('.mode-card')) c.classList.toggle('active', c.dataset.mode === selectedMode);
-  ui.menuBots.textContent = String(selectedMode === 'solo' ? 99 : selectedMode === 'duo' ? 98 : 96);
+  ui.menuBots.textContent = modeRivals();
+}
+
+function modeRivals() {
+  const size = (MODES[selectedMode] || MODES.solo).teamSize;
+  return String(Math.max(1, 100 - size));
 }
 ui.playType.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -1187,6 +1232,8 @@ window.advanceTime = (ms) => {
   renderer.draw(game, input.mouse);
   updateHud();
 };
+// ?dev exposes the live match object for testing and bug reports.
+if (new URLSearchParams(location.search).has('dev')) window.__dzgame = game;
 window.render_game_to_text = () => JSON.stringify({
   phase,
   paused,
