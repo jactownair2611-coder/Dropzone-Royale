@@ -10,6 +10,31 @@ body.touch { -webkit-user-select: none; user-select: none; }
 }
 #touch.hidden, #rotate.hidden { display: none !important; }
 
+/* Mobile / desktop control toggle */
+#mctlToggle {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 80;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 248, 232, 0.45);
+  background: rgba(36, 27, 58, 0.82);
+  color: var(--cream, #fff8e8);
+  font: 900 13px/1 var(--font-body, system-ui, sans-serif);
+  pointer-events: auto;
+  touch-action: manipulation;
+  box-shadow: 0 3px 0 rgba(36, 27, 58, 0.35);
+}
+#mctlToggle.on {
+  background: var(--sun, #ffd23f);
+  color: var(--ink, #241b3a);
+  border-color: rgba(255, 210, 63, 0.95);
+}
+body.desktop-controls #touch { display: none !important; }
+
 /* ---------- buttons ---------- */
 .tbtn {
   position: absolute; pointer-events: auto;
@@ -38,7 +63,6 @@ body.touch { -webkit-user-select: none; user-select: none; }
 }
 .tbtn .badge.empty { background: rgba(255, 248, 232, 0.28); color: rgba(255, 248, 232, 0.85); }
 
-/* right-thumb cluster: bottom-right corner, clear of the weapon bar */
 .tbtn[data-id="use"]    { right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
 .tbtn[data-id="jump"]   { right: calc(94px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); }
 .tbtn[data-id="reload"] { right: calc(94px + env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); }
@@ -47,7 +71,6 @@ body.touch { -webkit-user-select: none; user-select: none; }
 .tbtn[data-id="tool"]   { right: calc(156px + env(safe-area-inset-right)); bottom: calc(38px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
 .tbtn[data-id="drop"]   { right: calc(156px + env(safe-area-inset-right)); bottom: calc(154px + env(safe-area-inset-bottom)); }
 
-/* top-left strip, beside the minimap */
 .tbtn.top {
   top: calc(12px + env(safe-area-inset-top));
   width: 48px; height: 44px; border-radius: 12px; font-size: 11px;
@@ -56,7 +79,6 @@ body.touch { -webkit-user-select: none; user-select: none; }
 .tbtn[data-id="map"]   { left: calc(168px + env(safe-area-inset-left)); }
 .tbtn[data-id="ping"]  { left: calc(224px + env(safe-area-inset-left)); }
 
-/* ---------- joystick ---------- */
 .stick-base {
   position: absolute; width: 118px; height: 118px; margin: -59px 0 0 -59px;
   border-radius: 50%; border: 2px solid rgba(255, 248, 232, 0.4);
@@ -68,12 +90,10 @@ body.touch { -webkit-user-select: none; user-select: none; }
   transform: translate(-50%, -50%);
 }
 
-/* ---------- HUD reshuffle so nothing sits under a thumb ---------- */
 body.touch #hintbar,
 body.touch #debug,
 body.touch .bigmap-hint { display: none !important; }
 
-/* weapon bar becomes a short strip along the bottom centre */
 body.touch #weaponbar {
   left: 50%; right: auto; bottom: calc(10px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
@@ -94,7 +114,6 @@ body.touch #weaponbar .slot .gun {
 body.touch #weaponbar .slot .ammo { font-size: 11px; }
 body.touch #weaponbar .slot.active { opacity: 1; border-color: var(--sun); }
 
-/* vitals + storm pill shrink, heals become button badges */
 body.touch .vitals { left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); width: 148px; gap: 4px; }
 body.touch .bar { height: 17px; border-width: 2px; border-radius: 6px; }
 body.touch .bar span { font-size: 10px; padding-left: 6px; line-height: 13px; }
@@ -121,7 +140,6 @@ body.touch .supply-pill { bottom: 52%; font-size: 11px; }
 body.touch .quest-track { display: none; }
 body.touch .crosshair { display: none !important; }
 
-/* big map gets a close button, and fits a short screen */
 #bigmap canvas { width: min(78vh, 92vw); height: min(78vh, 92vw); }
 .map-close {
   position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
@@ -130,7 +148,6 @@ body.touch .crosshair { display: none !important; }
   color: var(--cream); font: 900 16px var(--font-body); z-index: 61;
 }
 
-/* ---------- portrait prompt ---------- */
 #rotate {
   position: fixed; inset: 0; z-index: 70;
   display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -151,7 +168,6 @@ body.touch .crosshair { display: none !important; }
   body.touch #rotate:not(.hidden) { display: flex; }
 }
 
-/* ---------- menus on a phone ---------- */
 @media (max-width: 1000px) {
   body.touch .screen { align-items: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   body.touch .menu-shell { margin: 0; border-radius: 0; min-height: 100%; max-height: none; padding: 14px; gap: 12px; }
@@ -177,7 +193,6 @@ body.touch .crosshair { display: none !important; }
   body.touch .tab-row .tab { flex: 0 0 auto; }
 }
 
-/* keep the HUD usable on very short windows (phone landscape) */
 @media (max-height: 430px) {
   .tbtn { width: 52px; height: 52px; font-size: 11px; }
   .tbtn.big { width: 68px; height: 68px; }
@@ -189,7 +204,6 @@ body.touch .crosshair { display: none !important; }
   body.touch #weaponbar .slot .gun { display: none; }
 }
 
-/* ---------- phone landscape: fit the menu without scrolling ---------- */
 @media (max-height: 470px) {
   body.touch .screen { align-items: stretch; overflow: hidden; }
   body.touch .menu-shell {
@@ -226,7 +240,6 @@ body.touch .crosshair { display: none !important; }
   body.touch .side-btns { gap: 6px; }
 }
 
-/* ---------- season 2 meds: three chips above the right cluster ---------- */
 .tbtn.med {
   right: 210px; bottom: calc(156px + env(safe-area-inset-bottom));
   width: 44px; height: 44px; font-size: 10px;
