@@ -13,15 +13,6 @@
 <script>window.__API_BASE__ = '__PORT_8130__';
 try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earlypass','1');}}catch(e){}
 </script>
-<script type="importmap">
-{
-  "imports": {
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/bots.js": "./js/bots.js",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/actors.js": "./js/actors.js",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/meta.js": "./js/meta.js"
-  }
-}
-</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -314,8 +305,24 @@ try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earl
         <div class="pass-track two" id="passTrack"></div>
       </div>
     </div>
-    <div id="panelRanked" class="hidden"></div>
-    <div id="panelQuests" class="hidden"></div>
+    <div id="panelRanked" class="hidden">
+      <div class="ranked-head">
+        <div class="rank-big">
+          <span id="rankGemBig" class="rank-gem big" aria-hidden="true"></span>
+          <div><b id="rankNameBig">Rookie</b><span id="rankXpBig">0 / 300 rank xp</span></div>
+        </div>
+        <ul class="ranked-rules">
+          <li>Earn rank XP by placing well and completing ranked matches.</li>
+          <li>Climb the ladder to unlock exclusive rewards.</li>
+          <li>Season 2 adds extra agency-themed rank rewards.</li>
+        </ul>
+      </div>
+      <div id="rankLadder" class="rank-ladder"></div>
+    </div>
+    <div id="panelQuests" class="hidden">
+      <p class="fine" id="questResetBig">Challenges refresh daily.</p>
+      <div id="questGrid" class="quest-grid"></div>
+    </div>
   </div>
 </div>
 
