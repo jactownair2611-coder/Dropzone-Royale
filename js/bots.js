@@ -5,7 +5,7 @@
 import {
   updateBot as baseUpdateBot,
   updateNpc as baseUpdateNpc,
-} from 'https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/bots.js';
+} from './base/bots.js';
 
 function dist(ax, ay, bx, by) {
   const dx = ax - bx, dy = ay - by;
