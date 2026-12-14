@@ -10,7 +10,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/style.css" />
 <link rel="stylesheet" href="css/touch.css" />
-<script>window.__API_BASE__ = '__PORT_8130__';</script>
+<script>window.__API_BASE__ = '__PORT_8130__';
+try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earlypass','1');}}catch(e){}
+</script>
 <script type="importmap">
 {
   "imports": {
@@ -175,11 +177,11 @@
         <span class="wallet-label">coins</span>
       </div>
       <div class="pass-mini">
-        <div class="pass-mini-head" id="passSeasonHead">Season 1 pass</div>
+        <div class="pass-mini-head" id="passSeasonHead">Season 2 pass</div>
         <div class="pass-mini-top"><span>Tier <b id="tierNum">1</b></span><span id="passPct">0%</span></div>
         <i class="track"><span id="menuPassFill"></span></i>
         <div class="pass-mini-xp"><span id="passXp">0 / 1240 xp</span></div>
-        <div class="pass-mini-goal" id="passGoal">Tier 30 unlocks the <b>Lava</b> outfit</div>
+        <div class="pass-mini-goal" id="passGoal">Tier 30 unlocks the <b>Chalo</b> outfit</div>
         <button id="passBtn" class="ghost small">Battle pass</button>
         <div class="side-btns">
           <button id="shopBtn" class="ghost small">Shop</button>
@@ -377,6 +379,7 @@
   </div>
 </div>
 
+<script type="module" src="js/season2.js"></script>
 <script type="module" src="js/touch.js"></script>
 <script type="module" src="js/main.js"></script>
 <script type="module" src="js/economy.js"></script>
