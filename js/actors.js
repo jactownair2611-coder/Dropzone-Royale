@@ -64,4 +64,4 @@ export function rollSkill(ally = false) {
 
 // Re-export Actor class from the pinned good commit.
 // Local SKILLS / BOT_NAMES / rollSkill above override the soft ones from CDN.
-export { Actor } from 'https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/actors.js';
+export { Actor } from './base/actors.js';
