@@ -1,9 +1,9 @@
 // Economy + building polish for Dropzone Royale.
-// - Wood cap (shared constant, enforced on harvest)
+// - Higher wood cap so building stays fundamental
 // - Buy battle-pass levels with coins
-// - Slight building feel (wall HP) without forking the full game module
+// - Tougher walls
 //
-// Loaded after main.js. Uses window.__game / window.__profile exposed by main.
+// Loaded after main.js. Uses window.__game / profile from meta.
 
 import {
   profile,
@@ -12,17 +12,18 @@ import {
   PASS_PRICE,
 } from './meta.js';
 
-export const WOOD_CAP = 150;
+// Building is meant to matter — raise the old 100 hard-cap significantly.
+export const WOOD_CAP = 400;
 export const WOOD_PER_TREE = 30;
 export const WALL_COST = 25;
-// Slightly tougher walls so builds matter more in mid-fight.
-export const WALL_HP_BONUS = 80;
+// Stronger walls so builds actually change fights.
+export const WALL_HP_BONUS = 120;
 
 /** Coins to buy the next pass level when you are currently at tier `tier`. */
 export function levelBuyPrice(tier) {
-  // Roughly ~1/8 of the XP cost converted to coins; scales as you climb.
+  // Scarcer coins → levels cost a real grind, not a free skip.
   const xp = tierCost(tier);
-  return Math.max(120, Math.round(xp * 0.085 + tier * 8));
+  return Math.max(180, Math.round(xp * 0.12 + tier * 14));
 }
 
 function tierStartAt(t) {
@@ -56,7 +57,6 @@ export function buyLevels(n = 1) {
     }
     p.coins -= cost;
     spent += cost;
-    // Jump XP to the start of the next tier.
     p.xp = tierStartAt(t + 1);
     if (typeof p.grantUpToTier === 'function') {
       const g = p.grantUpToTier(p.tier());
@@ -79,30 +79,25 @@ export function buyLevels(n = 1) {
   };
 }
 
-// Attach onto the shared profile object so other UI can call profile.buyLevels(n).
 if (profile && typeof profile.buyLevels !== 'function') {
   profile.buyLevels = (n) => buyLevels(n);
   profile.levelBuyPrice = (t) => levelBuyPrice(t == null ? profile.tier() : t);
 }
 
-// ---- Building / wood: patch the live Game once main has created it ----
 function patchGame(game) {
   if (!game || game._economyPatched) return;
   game._economyPatched = true;
 
-  // Raise wood cap on harvest.
   if (typeof game.swingTool === 'function') {
     const orig = game.swingTool.bind(game);
     game.swingTool = function (a) {
       const before = a && a.wood;
       const ok = orig(a);
-      if (ok && a && typeof before === 'number' && a.wood > before) {
-        // Re-clamp to WOOD_CAP (CDN still uses 100).
-        if (before < WOOD_CAP) {
-          const uncapped = Math.min(WOOD_CAP, before + WOOD_PER_TREE);
-          a.wood = uncapped;
-        } else {
-          a.wood = WOOD_CAP;
+      if (ok && a && typeof before === 'number') {
+        const intended = before + WOOD_PER_TREE;
+        a.wood = Math.min(WOOD_CAP, Math.max(a.wood || 0, Math.min(WOOD_CAP, intended)));
+        if (before < WOOD_CAP && (a.wood | 0) <= before) {
+          a.wood = Math.min(WOOD_CAP, before + WOOD_PER_TREE);
         }
         a.wood = Math.min(WOOD_CAP, a.wood);
       }
@@ -110,7 +105,6 @@ function patchGame(game) {
     };
   }
 
-  // Stronger walls when placed.
   if (typeof game.buildWall === 'function') {
     const origBuild = game.buildWall.bind(game);
     game.buildWall = function (a, tx, ty) {
@@ -123,7 +117,6 @@ function patchGame(game) {
     };
   }
 
-  // Safety clamp each frame for the local player.
   if (typeof game.update === 'function') {
     const origUpdate = game.update.bind(game);
     game.update = function (dt) {
@@ -135,7 +128,6 @@ function patchGame(game) {
   }
 }
 
-// ---- UI: buy levels buttons + wood / max display ----
 function el(id) {
   return document.getElementById(id);
 }
@@ -202,7 +194,6 @@ function onBuyLevels(n) {
   } catch (_) { /* ok */ }
 }
 
-/** Inject Buy levels UI under the premium pass row if the HTML is not yet updated. */
 function ensureLevelUi() {
   if (el('buyLevelBtn')) return;
   const passBuy = el('passBuy');
