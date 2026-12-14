@@ -103,6 +103,7 @@ try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earl
   <div class="debug" id="debug">FPS:60</div>
 </div>
 
+<!-- MENU RESTORED FROM f0ce0a0c — full structure with hero SVG art -->
 <div id="menu" class="screen s1-screen">
   <div class="menu-shell s1">
     <section class="season-hero s1" id="seasonHero1" aria-label="Season 1">
@@ -111,6 +112,15 @@ try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earl
         <h2 class="season-title">Lava Flows</h2>
         <p class="season-sub">The Volcano has erupted. Storm Magma Keep, take down <b>Lava</b> and his guards, and grab gold weapons from falling supply drops.</p>
       </div>
+      <svg class="hero-art" viewBox="0 0 220 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="lavaG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff7a3d"/><stop offset="100%" stop-color="#c0392b"/></linearGradient>
+        </defs>
+        <rect width="220" height="120" rx="16" fill="#2a1e22"/>
+        <circle cx="110" cy="70" r="38" fill="url(#lavaG)"/>
+        <path d="M70 85 Q110 40 150 85" fill="none" stroke="#ffd23f" stroke-width="4"/>
+        <text x="110" y="28" text-anchor="middle" fill="#ffd23f" font-size="14" font-family="Nunito,sans-serif" font-weight="800">LAVA</text>
+      </svg>
     </section>
     <section class="season-hero s2 hidden" id="seasonHero2" aria-label="Season 2">
       <div class="hero-copy">
@@ -118,6 +128,17 @@ try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earl
         <h2 class="season-title">Agents</h2>
         <p class="season-sub">Two agencies are at war. Storm <b>Chalo's Keep</b> or <b>Frenzy Fortress</b>, take down <b>Chalo</b> and <b>Frenzy</b>, and try the new <b>Team Brawl</b> 50 v 50 mode.</p>
       </div>
+      <svg class="hero-art" viewBox="0 0 220 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="agentG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c9a227"/><stop offset="100%" stop-color="#3a4a63"/></linearGradient>
+        </defs>
+        <rect width="220" height="120" rx="16" fill="#1c2433"/>
+        <rect x="40" y="40" width="50" height="50" rx="8" fill="url(#agentG)"/>
+        <rect x="130" y="40" width="50" height="50" rx="8" fill="#5b6b8a"/>
+        <text x="110" y="28" text-anchor="middle" fill="#ffe27a" font-size="14" font-family="Nunito,sans-serif" font-weight="800">AGENTS</text>
+        <text x="65" y="70" text-anchor="middle" fill="#2a1e22" font-size="11" font-weight="800">CHALO</text>
+        <text x="155" y="70" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">FRENZY</text>
+      </svg>
     </section>
     <div class="menu-main">
       <div class="brand">
@@ -156,6 +177,16 @@ try{if(localStorage.getItem('dz.earlypass')!=='1'){localStorage.setItem('dz.earl
           <span class="mode-name">Team Brawl</span>
           <span class="mode-sub">50 v 50, last half standing</span>
           <span class="mode-tag">Casual only</span>
+        </button>
+        <button class="mode-card" data-mode="survival">
+          <span class="mode-name">Survival</span>
+          <span class="mode-sub">Squad up. Survive zombie waves for tough rewards</span>
+          <span class="mode-tag">Squad waves</span>
+        </button>
+        <button class="mode-card" data-mode="wildcard">
+          <span class="mode-name">Wildcard</span>
+          <span class="mode-sub">Battle for map objectives. Rewards + XP + rank XP</span>
+          <span class="mode-tag">Objectives</span>
         </button>
       </div>
       <div class="menu-actions">
