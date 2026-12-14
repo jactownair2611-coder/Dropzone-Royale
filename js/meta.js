@@ -1,7 +1,4 @@
-// Local meta overrides on top of the last good Season 2 build.
-// - New profiles start at 0 coins (not 400)
-// - Match coin payouts are much harder
-// - Re-exports everything else from the pinned CDN module
+// Local meta overrides — Season 2 forced live, 0 start coins, harder coin payouts.
 export * from 'https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/meta.js';
 
 import {
@@ -9,22 +6,25 @@ import {
   MAX_TIER,
   tierCost,
   PASS_PRICE,
-  SEASON,
-  season2Live,
+  SEASON2,
+  SEASON1,
 } from 'https://cdn.jsdelivr.net/gh/jactownair2611-coder/Dropzone-Royale@f0ce0a0c/js/meta.js';
 
-// Force Season 2 live for menu / content gates if the clock check fails for any reason.
-export function season2LiveForced() {
-  try {
-    if (typeof season2Live === 'function' && season2Live()) return true;
-  } catch (_) { /* ignore */ }
+// Always treat Season 2 as live for any local importer.
+export function season2Live() {
   return true;
 }
+export const SEASON = SEASON2 || {
+  id: 2,
+  name: 'Agents',
+  short: 'Season 2',
+  tier30: 'Chalo',
+  hero: 'Two agencies are at war.',
+};
 
-// ---- Starting coins: 0 for brand-new local profiles ----
+// New profiles: 0 coins instead of 400.
 function isFreshStarter(p) {
   if (!p) return false;
-  // Never owned anything, never played, still sitting on the old default 400.
   return (p.matches | 0) === 0
     && (p.xp | 0) === 0
     && (p.wins | 0) === 0
@@ -33,14 +33,12 @@ function isFreshStarter(p) {
     && Array.isArray(p.ownedSkins)
     && p.ownedSkins.length <= 1;
 }
-
 if (isFreshStarter(baseProfile)) {
   baseProfile.coins = 0;
   if (typeof baseProfile.save === 'function') baseProfile.save();
 }
 
-// ---- Harder coin economy ----
-// Keep ~22% of the original coin payout so coins stay scarce and meaningful.
+// Harder coins (~22% of original payout).
 const COIN_SCALE = 0.22;
 if (baseProfile && typeof baseProfile.addMatch === 'function' && !baseProfile._hardCoins) {
   baseProfile._hardCoins = true;
@@ -58,6 +56,5 @@ if (baseProfile && typeof baseProfile.addMatch === 'function' && !baseProfile._h
   };
 }
 
-// Re-export the live profile object (same reference the rest of the game uses).
 export const profile = baseProfile;
-export { MAX_TIER, tierCost, PASS_PRICE, SEASON };
+export { MAX_TIER, tierCost, PASS_PRICE };
