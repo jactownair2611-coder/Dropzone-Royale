@@ -927,3 +927,90 @@ body:not(.season2) #touch [data-id="bigpot"] { display: none; }
   .season-hero { display: none; }
   .news-row { display: none; }
 }
+
+
+/* ---------- Season 2 menu layout fix ---------- */
+/* season2.js swaps .s1 for .s2, so Season 2 needs its own grid areas.
+   Keep the existing Season 2 colors and content; only restore the layout. */
+.menu-shell.s2 {
+  width: min(1000px, 95vw);
+  max-height: calc(100vh - 52px);
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr) 272px;
+  grid-template-areas: "hero hero" "main side" "news news" "reset reset";
+  gap: 16px 18px;
+  padding: 0 24px 22px;
+}
+.s2 .season-hero {
+  grid-area: hero;
+  min-width: 0;
+  margin: 0 -24px;
+  padding: 22px 26px 18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  border-radius: 24px 24px 0 0;
+}
+.s2 .season-hero.s2 {
+  background:
+    linear-gradient(100deg, rgba(28, 36, 51, 0.96) 0%, rgba(28, 36, 51, 0.72) 58%, rgba(58, 74, 99, 0.35) 100%),
+    linear-gradient(120deg, #c9a227, #5b6b8a 72%);
+  border-bottom: 2px solid rgba(201, 162, 39, 0.45);
+}
+.s2 .season-title {
+  margin: 8px 0 6px;
+  font-family: var(--font-display);
+  font-size: 52px;
+  line-height: 0.95;
+  color: #ffe27a;
+}
+.s2 .season-sub {
+  max-width: 520px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.s2 .hero-art {
+  width: 220px;
+  height: 120px;
+  flex: none;
+  margin-bottom: -18px;
+}
+.s2 .menu-main { grid-area: main; min-width: 0; }
+.s2 .menu-side { grid-area: side; min-width: 0; }
+.s2 .news-row {
+  grid-area: news;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.s2 .season-reset { grid-area: reset; }
+.s2 .mode-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.s2 .mode-card { min-width: 0; }
+.s2 .menu-main .menu-actions { flex-wrap: wrap; }
+.s2 .menu-main .menu-actions button { min-width: 0; }
+
+@media (max-width: 900px) {
+  .menu-shell.s2 {
+    width: min(760px, 94vw);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "hero" "main" "side" "news" "reset";
+    padding: 0 16px 18px;
+  }
+  .s2 .season-hero { margin: 0 -16px; }
+  .s2 .season-title { font-size: 38px; }
+  .s2 .hero-art { width: 140px; height: 80px; }
+  .s2 .news-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .s2 .mode-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .s2 .mode-card { flex-direction: column; align-items: flex-start; }
+  .s2 .mode-tag { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  .s2 .hero-art { display: none; }
+  .s2 .news-row { grid-template-columns: minmax(0, 1fr); }
+  .s2 .mode-row { grid-template-columns: minmax(0, 1fr); }
+  .s2 .menu-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .s2 .menu-actions #playBtn { grid-column: 1 / -1; }
+}
