@@ -1,14 +1,10 @@
 // Force Season 2 (Agents) for every player on this build.
-// Sets the same early-pass flag the stock client checks, then applies the menu UI
-// even if modules already evaluated Season 1 before the flag existed.
-
 const EARLY_KEY = 'dz.earlypass';
 
 function ensureEarlyPass() {
   try {
     if (localStorage.getItem(EARLY_KEY) !== '1') {
       localStorage.setItem(EARLY_KEY, '1');
-      // Reload once so CDN meta/main re-evaluate SEASON / SEASON_TWO as Season 2.
       if (!sessionStorage.getItem('dz.s2reload')) {
         sessionStorage.setItem('dz.s2reload', '1');
         location.reload();
@@ -26,7 +22,17 @@ function forceSeason2Dom() {
   const hero1 = document.getElementById('seasonHero1');
   const hero2 = document.getElementById('seasonHero2');
   if (hero1) hero1.classList.add('hidden');
-  if (hero2) hero2.classList.remove('hidden');
+  if (hero2) {
+    hero2.classList.remove('hidden');
+    if (!hero2.querySelector('.hero-art') && !hero2.dataset.filled) {
+      hero2.dataset.filled = '1';
+      const art = document.createElement('div');
+      art.className = 'hero-art';
+      art.style.cssText = 'min-height:120px;display:flex;align-items:center;justify-content:center;font-size:42px;opacity:0.9';
+      art.textContent = '👑 ⚔️ 🏰';
+      hero2.appendChild(art);
+    }
+  }
 
   for (const n of document.querySelectorAll('.s1c')) n.classList.add('hidden');
   for (const n of document.querySelectorAll('.s2c')) n.classList.remove('hidden');
@@ -35,10 +41,7 @@ function forceSeason2Dom() {
   if (chip) chip.textContent = 'Season 2 · Agents';
 
   const shell = document.querySelector('.menu-shell');
-  if (shell) {
-    shell.classList.remove('s1');
-    shell.classList.add('s2');
-  }
+  if (shell) { shell.classList.remove('s1'); shell.classList.add('s2'); }
 
   const head = document.getElementById('passSeasonHead');
   if (head) head.textContent = 'Season 2 pass';
@@ -47,26 +50,19 @@ function forceSeason2Dom() {
   if (goal) goal.innerHTML = 'Tier 30 unlocks the <b>Chalo</b> outfit';
 
   const screen = document.getElementById('menu');
-  if (screen) {
-    screen.classList.remove('s1-screen');
-    screen.classList.add('s2-screen');
-  }
+  if (screen) { screen.classList.remove('s1-screen'); screen.classList.add('s2-screen'); }
 }
 
 function boot() {
   if (!ensureEarlyPass()) return;
   forceSeason2Dom();
-  // Re-apply a few times in case main.js applySeasonUi runs late and toggles back.
   let n = 0;
   const id = setInterval(() => {
     forceSeason2Dom();
     n += 1;
-    if (n > 20) clearInterval(id);
+    if (n > 25) clearInterval(id);
   }, 100);
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', boot);
-} else {
-  boot();
-}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
