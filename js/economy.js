@@ -202,7 +202,26 @@ function onBuyLevels(n) {
   } catch (_) { /* ok */ }
 }
 
+/** Inject Buy levels UI under the premium pass row if the HTML is not yet updated. */
+function ensureLevelUi() {
+  if (el('buyLevelBtn')) return;
+  const passBuy = el('passBuy');
+  if (!passBuy || !passBuy.parentElement) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'pass-buy levels';
+  wrap.id = 'passLevels';
+  wrap.style.cssText = 'margin-top:10px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between';
+  wrap.innerHTML = `
+    <div><b>Buy levels</b><span id="buyLevelText">Spend coins to skip XP and claim the next pass tier.</span></div>
+    <div class="level-btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <button id="buyLevelBtn" class="primary small" type="button">Buy 1 level</button>
+      <button id="buyLevel5Btn" class="ghost small" type="button">Buy 5 levels</button>
+    </div>`;
+  passBuy.parentElement.insertBefore(wrap, passBuy.nextSibling);
+}
+
 function wireUi() {
+  ensureLevelUi();
   const btn1 = el('buyLevelBtn');
   const btn5 = el('buyLevel5Btn');
   if (btn1 && !btn1._econWired) {
@@ -217,13 +236,15 @@ function wireUi() {
   const passBtn = el('passBtn');
   if (passBtn && !passBtn._econWired) {
     passBtn._econWired = true;
-    passBtn.addEventListener('click', () => setTimeout(refreshLevelButtons, 50));
+    passBtn.addEventListener('click', () => setTimeout(() => { ensureLevelUi(); wireUi(); refreshLevelButtons(); }, 50));
   }
   const shopTabs = el('shopTabs');
   if (shopTabs && !shopTabs._econWired) {
     shopTabs._econWired = true;
     shopTabs.addEventListener('click', (e) => {
-      if (e.target.closest?.('.tab[data-tab="pass"]')) setTimeout(refreshLevelButtons, 50);
+      if (e.target.closest?.('.tab[data-tab="pass"]')) {
+        setTimeout(() => { ensureLevelUi(); refreshLevelButtons(); }, 50);
+      }
     });
   }
 
